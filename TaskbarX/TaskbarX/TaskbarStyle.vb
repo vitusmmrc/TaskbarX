@@ -248,22 +248,12 @@ Public Class TaskbarStyle
                 Try
 
                     'Setting the same style again changes nothing for Windows, so the blur keeps showing what
-                    'was behind the taskbar before. Switching the effect off for a moment and on again makes
-                    'Windows build it from scratch, with what is behind the taskbar now. The settings of
-                    'the style stay as they are, only the effect itself is switched.
+                    'was behind the taskbar before. A change of one step of the opacity (it flips between two
+                    'neighbouring values, and is only set once) makes it blur again, without a visible flash.
                     If RefreshRequested Then
                         RefreshRequested = False
-                        Dim off As Win32.AccentPolicy = accent
-                        off.AccentState = Win32.AccentState.ACCENT_DISABLED
-                        Dim offData = data
-                        Dim offPtr = Marshal.AllocHGlobal(accentStructSize)
-                        Marshal.StructureToPtr(off, offPtr, False)
-                        offData.Data = offPtr
-                        For Each tray As IntPtr In trays
-                            Win32.SetWindowCompositionAttribute(tray, offData)
-                        Next
-                        System.Threading.Thread.Sleep(30)
-                        Marshal.FreeHGlobal(offPtr)
+                        accent.GradientColor = accent.GradientColor Xor &H1000000
+                        Marshal.StructureToPtr(accent, accentPtr, False)
                     End If
 
                     For Each tray As IntPtr In trays
