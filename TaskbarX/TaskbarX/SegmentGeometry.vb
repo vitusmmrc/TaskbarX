@@ -1,5 +1,6 @@
 ﻿Option Strict On
 
+Imports System.Drawing
 Imports System.Runtime.InteropServices
 
 'One taskbar segment, in the coordinates of the taskbar window (Right and Bottom are exclusive)
@@ -9,8 +10,10 @@ Friend Structure SegmentShape
     Public ReadOnly Right As Integer
     Public ReadOnly Bottom As Integer
     Public ReadOnly Diameter As Integer 'of the rounded corners, 0 for square corners
+    Public ReadOnly AllowPadding As Boolean
 
-    Public Sub New(left As Integer, top As Integer, right As Integer, bottom As Integer, diameter As Integer)
+    Public Sub New(left As Integer, top As Integer, right As Integer, bottom As Integer, diameter As Integer, Optional allowPadding As Boolean = True)
+        Me.AllowPadding = allowPadding
         Me.Left = left
         Me.Top = top
         Me.Right = right
@@ -28,6 +31,8 @@ End Structure
 Friend Structure EdgePixel
     Public X As Integer
     Public Y As Integer
+    Public Shape As Integer  'index of the segment
+    Public Corner As Integer 'see CornerSpot: 0 top left, 1 top right, 2 bottom left, 3 bottom right
     Public Alpha As Integer 'how much of the pixel belongs to the segment, 1 to 254
 End Structure
 
@@ -71,21 +76,41 @@ Friend NotInheritable Class SegmentGeometry
 
 #Region "Public"
 
-    'Smooth corners need a colour for the taskbar background, which only the styles with a colour
-    'of their own have: blur, acrylic, transparent gradient and opaque
+    'Smooth corners need the colour of the taskbar background: the colour of TaskbarX for blur,
+    'acrylic, transparent gradient and opaque, and the colour that Windows gives the taskbar for
+    'the default style. The clear style has no background, so there is nothing to smooth.
     Public Shared ReadOnly Property SmoothCorners As Boolean
         Get
-            Return Settings.SegmentSmooth = 1 AndAlso Settings.TaskbarStyle >= 2
+            Return Settings.SegmentSmooth = 1 AndAlso (Settings.TaskbarStyle = 0 OrElse Settings.TaskbarStyle >= 2)
         End Get
     End Property
 
-    'Gives every segment some extra room on the left and the right, within the taskbar window
-    Public Shared Function Pad(shapes As IEnumerable(Of SegmentShape), windowWidth As Integer) As SegmentShape()
+    'Gives every segment that allows it some extra room on the left and the right, and keeps all of
+    'them within the taskbar window (a corner that sticks out of it would lose its roundness)
+    Public Shared Function Pad(shapes As IEnumerable(Of SegmentShape), windowWidth As Integer, windowHeight As Integer) As SegmentShape()
         Dim padding As Integer = Math.Max(0, Math.Min(MaxPadding, Settings.SegmentPadding))
-        Return shapes.Select(Function(s) New SegmentShape(
-                                 Math.Min(s.Left, Math.Max(0, s.Left - padding)), s.Top,
-                                 Math.Max(s.Right, Math.Min(windowWidth, s.Right + padding)), s.Bottom,
-                                 s.Diameter)).ToArray()
+        Return shapes.Select(Function(s)
+                                 Dim extra As Integer = If(s.AllowPadding, padding, 0)
+                                 Return New SegmentShape(
+                                     Math.Max(0, s.Left - extra), Math.Max(0, s.Top),
+                                     Math.Min(windowWidth, s.Right + extra), Math.Min(windowHeight, s.Bottom),
+                                     s.Diameter, s.AllowPadding)
+                             End Function).ToArray()
+    End Function
+
+    'Number of pixels that a corner takes along both sides
+    Public Shared Function CornerSize(shape As SegmentShape) As Integer
+        Return CInt(Math.Ceiling(CornerRadius(shape)))
+    End Function
+
+    'A pixel of the taskbar background right next to a corner, along the edge of the segment, where
+    'the colour of the background can be read. Corners are numbered 0 top left, 1 top right,
+    '2 bottom left, 3 bottom right.
+    Public Shared Function CornerSpot(shape As SegmentShape, corner As Integer) As Point
+        Dim size As Integer = CornerSize(shape)
+        Dim x As Integer = If(corner Mod 2 = 0, shape.Left + size, shape.Right - 1 - size)
+        Dim y As Integer = If(corner < 2, shape.Top, shape.Bottom - 1)
+        Return New Point(x, y)
     End Function
 
     'The region for all segments together. The caller hands it to SetWindowRgn.
@@ -111,7 +136,9 @@ Friend NotInheritable Class SegmentGeometry
     Public Shared Function EdgePixels(shapes As IEnumerable(Of SegmentShape)) As List(Of EdgePixel)
         Dim pixels As New List(Of EdgePixel)
 
+        Dim index As Integer = -1
         For Each shape In shapes
+            index += 1
             Dim radius As Double = CornerRadius(shape)
             If radius <= 0 Then Continue For
 
@@ -124,10 +151,10 @@ Friend NotInheritable Class SegmentGeometry
                     If coverage(column, row) = 0 Then Continue For
                     Dim alpha As Integer = coverage(column, row) * 255 \ FullCoverage
 
-                    pixels.Add(New EdgePixel With {.X = shape.Left + column, .Y = shape.Top + row, .Alpha = alpha})
-                    pixels.Add(New EdgePixel With {.X = shape.Right - 1 - column, .Y = shape.Top + row, .Alpha = alpha})
-                    pixels.Add(New EdgePixel With {.X = shape.Left + column, .Y = shape.Bottom - 1 - row, .Alpha = alpha})
-                    pixels.Add(New EdgePixel With {.X = shape.Right - 1 - column, .Y = shape.Bottom - 1 - row, .Alpha = alpha})
+                    pixels.Add(New EdgePixel With {.X = shape.Left + column, .Y = shape.Top + row, .Shape = index, .Corner = 0, .Alpha = alpha})
+                    pixels.Add(New EdgePixel With {.X = shape.Right - 1 - column, .Y = shape.Top + row, .Shape = index, .Corner = 1, .Alpha = alpha})
+                    pixels.Add(New EdgePixel With {.X = shape.Left + column, .Y = shape.Bottom - 1 - row, .Shape = index, .Corner = 2, .Alpha = alpha})
+                    pixels.Add(New EdgePixel With {.X = shape.Right - 1 - column, .Y = shape.Bottom - 1 - row, .Shape = index, .Corner = 3, .Alpha = alpha})
                 Next
             Next
         Next

@@ -892,11 +892,12 @@ Public Class TaskbarCenter
                             'The search box or button, Cortana and Task View belong to the Start segment
                             Dim StartLeft As Integer = startseg.Left
                             Dim StartRight As Integer = startseg.Right + 1
-                            TaskbarControls.ExtendStartRange(CType(TrayWndHandle, IntPtr), TrayNotifyPos.left, StartLeft, StartRight)
-                            Segments.Add(New SegmentShape(StartLeft, 0, StartRight, startseg.Bottom + 1, Settings.TaskbarRounding))
+                            Dim HasControls As Boolean = TaskbarControls.ExtendStartRange(CType(TrayWndHandle, IntPtr), TrayNotifyPos.left, StartLeft, StartRight)
+                            'The Start button alone is a segment of its own that needs no extra room
+                            Segments.Add(New SegmentShape(StartLeft, 0, StartRight, startseg.Bottom + 1, Settings.TaskbarRounding, HasControls))
                         End If
 
-                        Dim PaddedSegments As SegmentShape() = SegmentGeometry.Pad(Segments, TrayWndPos.width)
+                        Dim PaddedSegments As SegmentShape() = SegmentGeometry.Pad(Segments, TrayWndPos.width, TrayWndPos.height)
                         Dim Totalreg As IntPtr = SegmentGeometry.CreateRegion(PaddedSegments)
 
                         SegmentHelper.ApplySegments(TrayWndHandle, Totalreg, PaddedSegments)
