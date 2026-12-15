@@ -30,6 +30,8 @@ Public Class Main
             Settings.RevertZeroBeyondTray = 1
             Settings.TaskbarRounding = 0
             Settings.TaskbarSegments = 0
+            Settings.SegmentPadding = 0
+            Settings.SegmentSmooth = 0
 
             Dim stopgiven As Boolean = False
 
@@ -150,6 +152,12 @@ Public Class Main
                 If argument.Contains("-tbsg=") Then
                     Settings.TaskbarSegments = CInt(val(1))
                 End If
+                If argument.Contains("-sgp=") Then
+                    Settings.SegmentPadding = CInt(val(1))
+                End If
+                If argument.Contains("-sgs=") Then
+                    Settings.SegmentSmooth = CInt(val(1))
+                End If
             Next
 
             'Kill every other running instance of TaskbarX
@@ -202,6 +210,7 @@ Public Class Main
                 noty.Visible = False
                 TaskbarCenter.RevertToZero()
                 ResetTaskbarStyle()
+                SegmentHelper.RestoreWorkArea()
                 End
             End If
 
@@ -244,6 +253,13 @@ Public Class Main
                 t1.Start()
             End If
 
+            'Auto-hide trigger strip and extended work area for taskbar segments
+            If Settings.TaskbarSegments = 1 And Not Settings.DontCenterTaskbar = 1 Then
+                SegmentHelper.Start()
+            Else
+                SegmentHelper.RestoreWorkArea()
+            End If
+
             'Start the TaskbarStyler if enabled
             If Settings.TaskbarStyle = 1 Or Settings.TaskbarStyle = 2 Or Settings.TaskbarStyle = 3 Or Settings.TaskbarStyle = 4 Or Settings.TaskbarStyle = 5 Then
                 Dim t2 As Thread = New Thread(AddressOf TaskbarStyle.TaskbarStyler)
@@ -273,6 +289,7 @@ Public Class Main
             noty.Visible = False
             TaskbarCenter.RevertToZero()
             ResetTaskbarStyle()
+            SegmentHelper.Shutdown()
             End
         ElseIf (e.Button = MouseButtons.Middle) Then
             If System.AppDomain.CurrentDomain.BaseDirectory.Contains("40210ChrisAndriessen") Then

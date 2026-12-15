@@ -37,6 +37,8 @@ Public Class Settings
     Public Shared RevertZeroBeyondTray As Integer
     Public Shared TaskbarRounding As Integer
     Public Shared TaskbarSegments As Integer
+    Public Shared SegmentPadding As Integer 'extra pixels on the left and the right of every segment
+    Public Shared SegmentSmooth As Integer  '1 = smooth the rounded corners of the segments
 
     Public Shared UseUIA As Integer
 

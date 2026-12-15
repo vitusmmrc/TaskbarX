@@ -1,0 +1,34 @@
+name: Build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: microsoft/setup-msbuild@v2
+
+      - uses: NuGet/setup-nuget@v2
+
+      - name: Restore packages
+        run: |
+          nuget restore "TaskbarX\TaskbarX.sln"
+          nuget restore "TaskbarX Configurator\TaskbarX Configurator.sln"
+
+      # Both projects write to APPX\TaskbarX\Release (see OutputPath in the project files)
+      - name: Build TaskbarX
+        run: msbuild "TaskbarX\TaskbarX.sln" -restore -p:Configuration=Release -p:Platform="Any CPU" -m
+
+      - name: Build TaskbarX Configurator
+        run: msbuild "TaskbarX Configurator\TaskbarX Configurator.sln" -restore -p:Configuration=Release -p:Platform="Any CPU" -m
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TaskbarX
+          path: APPX/TaskbarX/Release
+          if-no-files-found: error
