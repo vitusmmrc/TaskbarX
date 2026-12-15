@@ -45,6 +45,7 @@ Public Class SegmentHelper
     Private Const RDW_REFRESH As UInteger = &H485    'invalidate, erase, frame, all children
     Private Const GWL_STYLE As Integer = -16
     Private Const GWL_EXSTYLE As Integer = -20
+    Private Const GA_ROOT As Integer = 2
     Private Const WS_EX_TOOLWINDOW As Integer = &H80
     Private Const DWMWA_CLOAKED As Integer = 14
     Private Const BlurRefreshMs As Integer = 1000    'least time between two refreshes of the blur
@@ -113,6 +114,10 @@ Public Class SegmentHelper
 
     <DllImport("user32.dll")>
     Private Shared Function IsWindow(hWnd As IntPtr) As Boolean
+    End Function
+
+    <DllImport("user32.dll")>
+    Private Shared Function GetAncestor(window As IntPtr, flags As Integer) As IntPtr
     End Function
 
     <DllImport("user32.dll")>
@@ -255,6 +260,7 @@ Public Class SegmentHelper
     Private Shared nextNudge As DateTime
     Private Shared peekPausedUntil As DateTime
     Private Shared blurDueAt As DateTime
+    Private Shared blurSignature As String
     Private Shared lastEdgeText As String
     Private Shared nextBlurRefresh As DateTime
 
@@ -831,6 +837,16 @@ Public Class SegmentHelper
     'Windows blur again.
     Friend Shared Sub OnWindowChanged(window As IntPtr)
         If Settings.TaskbarStyle <> 2 AndAlso Settings.TaskbarStyle <> 3 Then Exit Sub
+
+        'Every change of the blur shows as a flash, so it is only made when another window comes to
+        'the front or the window gets maximized, minimized or restored. Switching tabs, popups of the
+        'same app and moving a window leave this the same.
+        Dim root As IntPtr = GetAncestor(window, GA_ROOT)
+        If root = IntPtr.Zero Then root = window
+        Dim signature As String = root.ToString() & "/" & IsZoomed(root) & "/" & IsIconic(root)
+        If signature = blurSignature Then Exit Sub
+        blurSignature = signature
+
         If blurDueAt = DateTime.MinValue Then blurDueAt = DateTime.UtcNow.AddMilliseconds(BlurSettleMs)
     End Sub
 
