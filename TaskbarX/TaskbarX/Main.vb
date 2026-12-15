@@ -131,8 +131,7 @@ Public Class Main
                     Settings.HideSecondaryNotifyWnd = CInt(val(1))
                 End If
                 If argument.Contains("-sti=") Then
-                    ''Settings.ShowTrayIcon = CInt(val(1))
-                    Settings.ShowTrayIcon = CInt(0)
+                    Settings.ShowTrayIcon = CInt(val(1))
                 End If
                 If argument.Contains("-tbsom=") Then
                     Settings.TaskbarStyleOnMax = CInt(val(1))
@@ -233,15 +232,7 @@ Public Class Main
 
 
 
-            If Settings.ShowTrayIcon = 1 Then
-
-
-                noty.Text = "TaskbarX (L = Restart) (M = Config) (R = Stop)"
-                noty.Icon = My.Resources.icon
-                noty.Visible = True
-
-
-            End If
+            If Settings.ShowTrayIcon = 1 Then TrayIcon.Start()
 
             AddHandler noty.MouseClick, AddressOf MnuRef_Click
 

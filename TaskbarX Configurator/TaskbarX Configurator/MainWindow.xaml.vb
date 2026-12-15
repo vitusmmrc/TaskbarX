@@ -215,9 +215,25 @@ Class MainWindow
 
 
 
+    Private languageload As Boolean
+
+    Private Sub languagebox_SelectionChanged(sender As Object, e As SelectionChangedEventArgs)
+        If languageload Then Exit Sub
+
+        Localizer.Language = If(languagebox.SelectedIndex = 1, Localizer.EnglishLanguage, If(languagebox.SelectedIndex = 2, Localizer.PortugueseLanguage, Localizer.AutoLanguage))
+        Localizer.Apply(Me)
+        vers.Text = Localizer.T("No connection..")
+    End Sub
+
     Private Async Sub Window_Loaded(ByVal sender As Object, ByVal e As EventArgs)
 
         InitializeComponent()
+
+        'Texts of the window in the language in use (Windows language, or the choice in the About tab)
+        languageload = True
+        languagebox.SelectedIndex = If(Localizer.Language = Localizer.EnglishLanguage, 1, If(Localizer.Language = Localizer.PortugueseLanguage, 2, 0))
+        languageload = False
+        Localizer.Apply(Me)
 
 
 
@@ -247,9 +263,9 @@ Class MainWindow
         Dim isElevated As Boolean = principal.IsInRole(WindowsBuiltInRole.Administrator)
         If isElevated Then
             Dim adminDialog As ContentDialog = New ContentDialog With {
-        .Title = "Warning!",
-        .Content = "Please DON'T run the Configurator as Administrator. This may cause the start-up task not to work properly!",
-        .PrimaryButtonText = "Ok"
+        .Title = Localizer.T("Warning!"),
+        .Content = Localizer.T("Please DON'T run the Configurator as Administrator. This may cause the start-up task not to work properly!"),
+        .PrimaryButtonText = Localizer.T("Ok")
     }
             Dim result As ContentDialogResult = Await adminDialog.ShowAsync()
         End If
@@ -389,12 +405,12 @@ Class MainWindow
 
 
                 If latest.Contains(Assembly.GetExecutingAssembly().GetName().Version.ToString()) Then
-                    vers.Text = "You are up to date."
+                    vers.Text = Localizer.T("You are up to date.")
                 Else
                     If latest.Substring(0, 7).ToString.Replace(".", "") <= Assembly.GetExecutingAssembly().GetName().Version.ToString().Replace(".", "") Then
-                        vers.Text = "This is a Pre-Release! Unstable."
+                        vers.Text = Localizer.T("This is a Pre-Release! Unstable.")
                     Else
-                        vers.Text = "Update " & latest.Substring(0, 7) & " is available!"
+                        vers.Text = String.Format(Localizer.T("Update {0} is available!"), latest.Substring(0, 7))
                     End If
 
                 End If
@@ -1314,9 +1330,9 @@ Class MainWindow
         End Try
 
         Dim deleteFileDialog As ContentDialog = New ContentDialog With {
-        .Title = "Taskscheduler",
-        .Content = "Taskschedule Removed!",
-        .PrimaryButtonText = "Ok"
+        .Title = Localizer.T("Taskscheduler"),
+        .Content = Localizer.T("Taskschedule Removed!"),
+        .PrimaryButtonText = Localizer.T("Ok")
     }
         Dim result As ContentDialogResult = Await deleteFileDialog.ShowAsync()
 
@@ -1506,9 +1522,9 @@ Class MainWindow
         End Try
 
         Dim deleteFileDialog As ContentDialog = New ContentDialog With {
-        .Title = "Taskscheduler",
-        .Content = "Taskschedule Created!",
-        .PrimaryButtonText = "Ok"
+        .Title = Localizer.T("Taskscheduler"),
+        .Content = Localizer.T("Taskschedule Created!"),
+        .PrimaryButtonText = Localizer.T("Ok")
     }
         Dim result As ContentDialogResult = Await deleteFileDialog.ShowAsync()
 
@@ -1536,12 +1552,12 @@ Class MainWindow
             Dim latest = reader.ReadToEnd.ToString
 
             If latest.Contains(Assembly.GetExecutingAssembly().GetName().Version.ToString()) Then
-                vers.Text = "You are up to date."
+                vers.Text = Localizer.T("You are up to date.")
             Else
                 If latest.Substring(0, 7).ToString.Replace(".", "") <= Assembly.GetExecutingAssembly().GetName().Version.ToString().Replace(".", "") Then
-                    vers.Text = "This is a Pre-Release! Unstable."
+                    vers.Text = Localizer.T("This is a Pre-Release! Unstable.")
                 Else
-                    vers.Text = "Update " & latest.Substring(0, 7) & " is available!"
+                    vers.Text = String.Format(Localizer.T("Update {0} is available!"), latest.Substring(0, 7))
                     Process.Start("https://chrisandriessen.nl/taskbarx")
                 End If
 
@@ -1775,7 +1791,7 @@ Class MainWindow
         Checkbox13.IsChecked = False
         Checkbox14.IsChecked = False
         Checkbox15.IsChecked = False
-        Checkbox16.IsChecked = False
+        Checkbox16.IsChecked = True
         checkboxconsole.IsChecked = False
         NumericUpDown3.Text = "400"
         NumericUpDown5.Text = "400"
@@ -1962,10 +1978,10 @@ Class MainWindow
     Private Async Sub Button_Click_8(sender As Object, e As RoutedEventArgs)
 
         Dim deleteFileDialog As ContentDialog = New ContentDialog With {
-        .Title = "Uninstall TaskbarX?",
-        .Content = "Are you sure you want to uninstall TaskbarX?",
-        .PrimaryButtonText = "Yes",
-        .CloseButtonText = "No"
+        .Title = Localizer.T("Uninstall TaskbarX?"),
+        .Content = Localizer.T("Are you sure you want to uninstall TaskbarX?"),
+        .PrimaryButtonText = Localizer.T("Yes"),
+        .CloseButtonText = Localizer.T("No")
     }
         Dim result As ContentDialogResult = Await deleteFileDialog.ShowAsync()
 
@@ -1996,9 +2012,9 @@ Class MainWindow
             If System.AppDomain.CurrentDomain.BaseDirectory.Contains("40210ChrisAndriessen") Then
 
                 Dim ggFileDialog As ContentDialog = New ContentDialog With {
-        .Title = "Good bye.",
-        .Content = "Ready for uninstall." & vbNewLine & "TaskbarX will be removed within a minute once you click Ok...",
-        .PrimaryButtonText = "Ok"
+        .Title = Localizer.T("Good bye."),
+        .Content = Localizer.T("Ready for uninstall.") & vbNewLine & Localizer.T("TaskbarX will be removed within a minute once you click Ok..."),
+        .PrimaryButtonText = Localizer.T("Ok")
     }
                 Dim results As ContentDialogResult = Await ggFileDialog.ShowAsync()
 
@@ -2012,9 +2028,9 @@ Class MainWindow
             Else
 
                 Dim ffFileDialog As ContentDialog = New ContentDialog With {
-      .Title = "Ready for removal.",
-      .Content = "The Taskschedule is successfully removed." & vbNewLine & "You can now remove TaskbarX's files.",
-      .PrimaryButtonText = "Ok"
+      .Title = Localizer.T("Ready for removal."),
+      .Content = Localizer.T("The Taskschedule is successfully removed.") & vbNewLine & Localizer.T("You can now remove TaskbarX's files."),
+      .PrimaryButtonText = Localizer.T("Ok")
   }
                 Dim results2 As ContentDialogResult = Await ffFileDialog.ShowAsync()
 
