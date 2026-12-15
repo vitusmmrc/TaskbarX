@@ -812,7 +812,9 @@ Public Class SegmentHelper
                 Dim under As IntPtr = WindowFromPoint(cursor)
                 Dim rect As RECT
                 GetWindowRect(under, rect)
-                Dim text As String = "mouse at the right edge is over " & ClassOf(under) & " " & rect.Left & ".." & rect.Right & " x " & rect.Top & ".." & rect.Bottom
+                Dim beside As IntPtr = WindowFromPoint(New POINT With {.X = cursor.X - 3, .Y = cursor.Y})
+                Dim text As String = "over " & ClassOf(under) & " " & rect.Left & ".." & rect.Right & " x " & rect.Top & ".." & rect.Bottom &
+                    ", 3 px to the left it is " & ClassOf(beside) & ", taskbar topmost=" & ((GetStyle(tray, GWL_EXSTYLE) And &H8) <> 0)
                 If text <> lastEdgeText Then
                     lastEdgeText = text
                     Log("mouse " & cursor.X & "," & cursor.Y & ": " & text)

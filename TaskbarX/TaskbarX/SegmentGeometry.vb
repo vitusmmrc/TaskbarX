@@ -119,7 +119,12 @@ Friend NotInheritable Class SegmentGeometry
         Dim temp As IntPtr = CreateRectRgn(0, 0, 0, 0)
 
         For Each shape In shapes
-            If SmoothCorners AndAlso shape.Diameter > 0 Then
+            If shape.Diameter <= 0 Then
+                'A plain rectangle, exactly as large as it says, up to the last column of the window
+                Dim plain As IntPtr = CreateRectRgn(shape.Left, shape.Top, shape.Right, shape.Bottom)
+                CombineRgn(total, total, plain, RGN_OR)
+                DeleteObject(plain)
+            ElseIf SmoothCorners Then
                 AddSmoothShape(total, temp, shape)
             Else
                 Dim plain As IntPtr = CreateRoundRectRgn(shape.Left, shape.Top, shape.Right, shape.Bottom, shape.Diameter, shape.Diameter)
