@@ -49,17 +49,21 @@ Public Class SegmentHelper
     Private Const WS_EX_TOOLWINDOW As Integer = &H80
     Private Const DWMWA_CLOAKED As Integer = 14
     Private Const BlurRefreshMs As Integer = 1000    'least time between two refreshes of the blur
-    Private Const BlurSettleMs As Integer = 300      'time for a window to finish moving before the blur is made
+    Private Const BlurSettleMs As Integer = 60       'short wait, so that Explorer has set its own look first
     Private Const PeekPauseMs As Integer = 3000      'quiet time around the "show desktop" button
     Private Const WS_CAPTION As Integer = &HC00000
     Private Const WS_THICKFRAME As Integer = &H40000
     Private Const GW_HWNDPREV As UInteger = 3
+    Private Const GW_HWNDNEXT As UInteger = 2
     Private Const SWP_NOSIZE As UInteger = 1
     Private Const SWP_NOMOVE As UInteger = 2
     Private Const SWP_NOACTIVATE As UInteger = &H10
     Private Const SWP_NOZORDER As UInteger = 4
     Private Const SWP_ASYNCWINDOWPOS As UInteger = &H4000
     Private Const NudgeIntervalMs As Integer = 3000 'least time between two corrections of the same kind
+    Private Const NudgeShrink As Integer = 14        'more than the invisible border of a maximized window
+    Private Const RaiseIntervalMs As Integer = 1000  'least time between two attempts to raise the taskbar
+    Private Const MarkIntervalMs As Integer = 2000   'new windows are marked when they appear, this is for the rest
 
     Private Const NonRudeProp As String = "NonRudeHWND"      'read by Explorer
     Private Const OwnMarkProp As String = "TaskbarX.NonRude" 'tells which windows we marked
@@ -114,6 +118,10 @@ Public Class SegmentHelper
 
     <DllImport("user32.dll")>
     Private Shared Function IsWindow(hWnd As IntPtr) As Boolean
+    End Function
+
+    <DllImport("user32.dll")>
+    Private Shared Function GetTopWindow(window As IntPtr) As IntPtr
     End Function
 
     <DllImport("user32.dll")>
@@ -258,6 +266,8 @@ Public Class SegmentHelper
     Private Shared behindWindow As IntPtr   'maximized window that keeps the taskbar behind it
     Private Shared behindCount As Integer
     Private Shared nextNudge As DateTime
+    Private Shared nextRaise As DateTime
+    Private Shared nextMark As DateTime
     Private Shared peekPausedUntil As DateTime
     Private Shared blurDueAt As DateTime
     Private Shared blurSignature As String
@@ -393,7 +403,12 @@ Public Class SegmentHelper
             DeactivateEdgeFill()
         ElseIf slowTick Then
             nextSlowTick = DateTime.UtcNow.AddMilliseconds(SlowTickMs)
-            MarkWindows(True)     'before the work area grows, so windows resized by it are already marked
+            'Before the work area grows, so windows resized by it are already marked. New windows are
+            'marked by WindowWatcher while they appear, so a slow round is enough for the others.
+            If Not windowsMarked OrElse DateTime.UtcNow >= nextMark Then
+                nextMark = DateTime.UtcNow.AddMilliseconds(MarkIntervalMs)
+                MarkWindows(True)
+            End If
             ExtendWorkAreas()
             UpdatePeekPause()
             UpdateFullscreen()
@@ -688,8 +703,6 @@ Public Class SegmentHelper
         Dim behind As Boolean = False
         For Each tray In trays.Keys
             If MonitorFromWindow(tray, MONITOR_DEFAULTTONEAREST) = monitor AndAlso Not IsInFront(tray, foreground) Then
-                SetWindowPos(tray, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE Or SWP_NOSIZE Or SWP_NOACTIVATE)
-                Log("safety net: taskbar raised over " & ClassOf(foreground))
                 behind = True
             End If
         Next
@@ -702,10 +715,24 @@ Public Class SegmentHelper
         If foreground <> behindWindow Then
             behindWindow = foreground
             behindCount = 0
+            nextRaise = DateTime.MinValue
+            Log("taskbar behind " & ClassOf(foreground) & ", windows in front: " & DescribeZOrder())
+        End If
+
+        'Explorer may take the taskbar back again, so raising it over and over would only make it
+        'flicker: it is raised at once, and after that at most once a second
+        If DateTime.UtcNow >= nextRaise Then
+            nextRaise = DateTime.UtcNow.AddMilliseconds(RaiseIntervalMs)
+            For Each tray In trays.Keys
+                If MonitorFromWindow(tray, MONITOR_DEFAULTTONEAREST) = monitor Then
+                    SetWindowPos(tray, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE Or SWP_NOSIZE Or SWP_NOACTIVATE)
+                End If
+            Next
+            Log("safety net: taskbar raised over " & ClassOf(foreground))
         End If
         behindCount += 1
 
-        If behindCount >= 2 AndAlso DateTime.UtcNow >= nextNudge Then
+        If behindCount >= 3 AndAlso DateTime.UtcNow >= nextNudge Then
             behindCount = 0
             nextNudge = DateTime.UtcNow.AddMilliseconds(NudgeIntervalMs)
             MarkNewWindow(foreground)
@@ -713,7 +740,9 @@ Public Class SegmentHelper
         End If
     End Sub
 
-    'Shrinks the window by a pixel and restores it, without waiting for the window to answer
+    'Shrinks the window until it no longer covers the whole monitor (a maximized window reaches a few
+    'pixels beyond it) and restores it, without waiting for the window to answer. Explorer looks at
+    'a window again when its position changes.
     Private Shared Sub MakeExplorerLookAgain(window As IntPtr)
         Dim rect As RECT
         If Not GetWindowRect(window, rect) Then Exit Sub
@@ -721,10 +750,25 @@ Public Class SegmentHelper
         Dim width As Integer = rect.Right - rect.Left
         Dim height As Integer = rect.Bottom - rect.Top
         Dim flags As UInteger = SWP_NOZORDER Or SWP_NOACTIVATE Or SWP_ASYNCWINDOWPOS
-        SetWindowPos(window, IntPtr.Zero, rect.Left, rect.Top, width, height - 1, flags)
+        SetWindowPos(window, IntPtr.Zero, rect.Left, rect.Top, width, height - NudgeShrink, flags)
         SetWindowPos(window, IntPtr.Zero, rect.Left, rect.Top, width, height, flags)
         Log("window resized once so that Explorer looks at it again: " & ClassOf(window))
     End Sub
+
+    'The first windows of the z-order with their class and whether they are topmost, for the log
+    Private Shared Function DescribeZOrder() As String
+        Dim text As New System.Text.StringBuilder
+        Dim current As IntPtr = GetTopWindow(IntPtr.Zero)
+        Dim shown As Integer = 0
+        Do While current <> IntPtr.Zero AndAlso shown < 6
+            If IsWindowVisible(current) Then
+                text.Append(ClassOf(current)).Append(If((GetStyle(current, GWL_EXSTYLE) And &H8) <> 0, "(top) ", " "))
+                shown += 1
+            End If
+            current = GetWindow(current, GW_HWNDNEXT)
+        Loop
+        Return text.ToString().Trim()
+    End Function
 
     Private Shared Sub RaiseTaskbars()
         For Each tray In trays.Keys
