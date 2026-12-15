@@ -47,10 +47,7 @@ Public Class SegmentHelper
     Private Const GWL_EXSTYLE As Integer = -20
     Private Const WS_EX_TOOLWINDOW As Integer = &H80
     Private Const DWMWA_CLOAKED As Integer = 14
-    Private Const RDW_REDRAW As UInteger = &H81      'invalidate, all children
-    Private Const BlurRefreshMs As Integer = 250     'least time between two refreshes of the blur
-    Private Const BlurBeatMs As Integer = 1000       'refresh even when no event came
-    Private Const BlurFollowUpMs As Integer = 400    'second refresh after an event, when the windows have settled
+    Private Const BlurRefreshMs As Integer = 1000    'least time between two refreshes of the blur
     Private Const PeekPauseMs As Integer = 3000      'quiet time around the "show desktop" button
     Private Const WS_CAPTION As Integer = &HC00000
     Private Const WS_THICKFRAME As Integer = &H40000
@@ -254,8 +251,6 @@ Public Class SegmentHelper
     Private Shared peekPausedUntil As DateTime
     Private Shared blurPending As Boolean
     Private Shared nextBlurRefresh As DateTime
-    Private Shared nextBlurBeat As DateTime
-    Private Shared blurFollowUp As DateTime
 
     Private Shared edgeFillActive As Boolean
     Private Shared edgeFillTray As IntPtr
@@ -797,31 +792,27 @@ Public Class SegmentHelper
         If paused Then peekPausedUntil = DateTime.UtcNow.AddMilliseconds(PeekPauseMs)
     End Sub
 
-    'The blur of the taskbar is made of what is behind it. Explorer only redraws the taskbar when
-    'something of its own changes, so it is asked to do it when windows come, go, change their title
-    'or the focus, and once a second besides.
-    Friend Shared Sub OnWindowChanged()
+    'The blur of the taskbar is made of what is behind it. Windows only makes it again when the style
+    'changes, so TaskbarStyle is asked to do that when the windows behind the taskbar changed: a
+    'window comes, goes, gets the focus, is minimized or moved, or the title of the window in front
+    'changes (a tab of a browser). Not more often than once a second, because every change of the
+    'style makes Windows blur again.
+    Friend Shared Sub OnWindowChanged(window As IntPtr)
+        If Settings.TaskbarStyle <> 2 AndAlso Settings.TaskbarStyle <> 3 Then Exit Sub
+
         blurPending = True
     End Sub
 
     Private Shared Sub RefreshBlur()
-        If Settings.TaskbarStyle <> 2 AndAlso Settings.TaskbarStyle <> 3 Then Exit Sub
+        If Not blurPending Then Exit Sub
 
         Dim now As DateTime = DateTime.UtcNow
-        Dim followUp As Boolean = blurFollowUp <> DateTime.MinValue AndAlso now >= blurFollowUp
-        If Not (blurPending OrElse followUp OrElse now >= nextBlurBeat) Then Exit Sub
-        If now < nextBlurRefresh AndAlso Not followUp Then Exit Sub
+        If now < nextBlurRefresh Then Exit Sub
 
-        'A window that is maximized or switched to is still moving for a moment, so the blur is made
-        'a second time when it has settled
-        blurFollowUp = If(blurPending, now.AddMilliseconds(BlurFollowUpMs), DateTime.MinValue)
         blurPending = False
         nextBlurRefresh = now.AddMilliseconds(BlurRefreshMs)
-        nextBlurBeat = now.AddMilliseconds(BlurBeatMs)
         TaskbarStyle.RefreshRequested = True
-        For Each tray In trays.Keys
-            RedrawWindow(tray, IntPtr.Zero, IntPtr.Zero, RDW_REDRAW)
-        Next
+        Log("blur refreshed")
     End Sub
 
 #End Region

@@ -6,7 +6,7 @@
         xmlns:local="clr-namespace:TaskbarXConfiguratorWPF"
         mc:Ignorable="d"
         Title="TaskbarX Configurator" Height="649.581" Width="863.329"
-        ResizeMode="NoResize"
+        ResizeMode="CanResize" MinWidth="863.329" MinHeight="649.581"
        ContentRendered="Window_Loaded"
     xmlns:ui="http://schemas.modernwpf.com/2019"
         xmlns:emoji="clr-namespace:Emoji.Wpf;assembly=Emoji.Wpf"

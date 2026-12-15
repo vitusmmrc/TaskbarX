@@ -30,16 +30,20 @@ Friend NotInheritable Class WindowWatcher
     End Function
 
     <DllImport("user32.dll")>
+    Private Shared Function GetForegroundWindow() As IntPtr
+    End Function
+
+    <DllImport("user32.dll")>
     Private Shared Function GetAncestor(hWnd As IntPtr, flags As UInteger) As IntPtr
     End Function
 
     Private Shared ReadOnly callback As New WinEventProc(AddressOf OnEvent) 'must stay referenced
     Private Shared onNewWindow As Action(Of IntPtr)
-    Private Shared onChange As Action
+    Private Shared onChange As Action(Of IntPtr)
 
     'Calls newWindow for every top level window that is created or shown from now on, and changed
     'for everything that changes what is behind the taskbar
-    Public Shared Sub Start(newWindow As Action(Of IntPtr), changed As Action)
+    Public Shared Sub Start(newWindow As Action(Of IntPtr), changed As Action(Of IntPtr))
         onNewWindow = newWindow
         onChange = changed
 
@@ -69,7 +73,9 @@ Friend NotInheritable Class WindowWatcher
             If idObject <> OBJID_WINDOW OrElse idChild <> 0 OrElse window = IntPtr.Zero OrElse GetAncestor(window, GA_ROOT) <> window Then Exit Sub
 
             If eventType = EVENT_OBJECT_CREATE OrElse eventType = EVENT_OBJECT_SHOW Then onNewWindow(window)
-            onChange()
+
+            'A title that changes somewhere in the background does not change what is behind the taskbar
+            If eventType <> EVENT_OBJECT_NAMECHANGE OrElse window = GetForegroundWindow() Then onChange(window)
         Catch
         End Try
     End Sub

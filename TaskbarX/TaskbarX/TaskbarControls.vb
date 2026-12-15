@@ -96,6 +96,15 @@ Friend NotInheritable Class TaskbarControls
         Return found
     End Function
 
+    'Writes a line to the log when the text for the key changes
+    Private Shared ReadOnly LastLines As New Dictionary(Of String, String)
+    Public Shared Sub LogOnce(key As String, text As String)
+        Dim previous As String = Nothing
+        If LastLines.TryGetValue(key, previous) AndAlso previous = text Then Exit Sub
+        LastLines(key) = text
+        SegmentHelper.Log(text)
+    End Sub
+
     'The peek button of a taskbar in coordinates of the screen
     Public Shared Function TryGetPeekScreenRect(tray As IntPtr, ByRef rect As Rectangle) As Boolean
         Dim result As Rectangle = Rectangle.Empty

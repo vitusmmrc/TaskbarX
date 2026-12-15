@@ -5,6 +5,8 @@ Imports System.IO
 Imports System.Runtime.CompilerServices
 Imports System.Windows
 Imports System.Windows.Controls
+Imports System.Windows.Documents
+Imports System.Windows.Media
 
 'Translates the texts of the Configurator. The texts are written in English in the window, so the
 'translation looks them up in a list and puts the Portuguese text in their place. English stays the
@@ -24,7 +26,10 @@ Friend NotInheritable Class Localizer
         Public Text As String
         Public Content As String
         Public ToolTip As String
+        Public FontSize As Double
     End Class
+
+    Private Const MinFontSize As Double = 10
 
 #Region "Language"
 
@@ -76,12 +81,15 @@ Friend NotInheritable Class Localizer
     End Sub
 
     Private Shared Sub Visit(element As DependencyObject, portuguese As Boolean)
-        Dim saved As OriginalTexts = Originals.GetValue(element, Function(key) New OriginalTexts With {.Text = Nothing, .Content = Nothing, .ToolTip = Nothing})
+        Dim saved As OriginalTexts = Originals.GetValue(element, Function(key) New OriginalTexts With {.Text = Nothing, .Content = Nothing, .ToolTip = Nothing, .FontSize = TextElement.GetFontSize(key)})
 
         Dim block As TextBlock = TryCast(element, TextBlock)
         If block IsNot Nothing Then
             If saved.Text Is Nothing Then saved.Text = block.Text
-            If saved.Text <> "" Then SetIfChanged(block, saved.Text, portuguese)
+            If saved.Text <> "" Then
+                SetIfChanged(block, saved.Text, portuguese)
+                Fit(block, saved, saved.Text, block.Text, portuguese)
+            End If
         End If
 
         Dim control As ContentControl = TryCast(element, ContentControl)
@@ -90,6 +98,7 @@ Friend NotInheritable Class Localizer
             If saved.Content Is Nothing AndAlso content IsNot Nothing Then saved.Content = content
             Dim wanted As String = If(portuguese, Translate(saved.Content), saved.Content)
             If saved.Content IsNot Nothing AndAlso Not Object.Equals(control.Content, wanted) Then control.Content = wanted
+            If saved.Content IsNot Nothing Then Fit(control, saved, saved.Content, wanted, portuguese)
         End If
 
         Dim frame As FrameworkElement = TryCast(element, FrameworkElement)
@@ -105,6 +114,53 @@ Friend NotInheritable Class Localizer
             If childElement IsNot Nothing Then Visit(childElement, portuguese)
         Next
     End Sub
+
+    'Portuguese texts are longer than English ones, and the controls have a fixed place. A text that
+    'would not fit gets a smaller font, down to a minimum, and the normal one again in English.
+    Private Shared Sub Fit(element As FrameworkElement, saved As OriginalTexts, english As String, shown As String, portuguese As Boolean)
+        Dim size As Double = saved.FontSize
+
+        If portuguese AndAlso shown <> english Then
+            Dim block As TextBlock = TryCast(element, TextBlock)
+            Dim wraps As Boolean = block IsNot Nothing AndAlso block.TextWrapping <> TextWrapping.NoWrap
+
+            If wraps Then
+                'Fixed width, so the height must not grow
+                If Not Double.IsNaN(element.Width) Then
+                    Dim limit As Double = Measure(english, element, saved.FontSize, element.Width).Height
+                    While size > MinFontSize AndAlso Measure(shown, element, size, element.Width).Height > limit + 0.5
+                        size -= 0.5
+                    End While
+                End If
+            Else
+                Dim englishWidth As Double = Measure(english, element, saved.FontSize, 0).Width
+                Dim budget As Double = englishWidth * 1.2
+                If Not Double.IsNaN(element.Width) Then
+                    Dim overhead As Double = If(block IsNot Nothing, 0, If(TypeOf element Is Primitives.ToggleButton, 32, 24))
+                    budget = Math.Max(englishWidth, element.Width - overhead)
+                End If
+                While size > MinFontSize AndAlso Measure(shown, element, size, 0).Width > budget
+                    size -= 0.5
+                End While
+            End If
+        End If
+
+        If Math.Abs(TextElement.GetFontSize(element) - size) > 0.01 Then element.SetValue(TextElement.FontSizeProperty, size)
+    End Sub
+
+    'Size of a text in the font of the element. A wrap width of 0 means one line.
+    Private Shared Function Measure(text As String, element As FrameworkElement, size As Double, wrapWidth As Double) As Size
+        Dim dpi As Double = 1.0
+        Try
+            dpi = VisualTreeHelper.GetDpi(element).PixelsPerDip
+        Catch
+        End Try
+
+        Dim typeface As New Typeface(TextElement.GetFontFamily(element), TextElement.GetFontStyle(element), TextElement.GetFontWeight(element), TextElement.GetFontStretch(element))
+        Dim formatted As New FormattedText(text, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, typeface, size, Brushes.Black, dpi)
+        If wrapWidth > 0 Then formatted.MaxTextWidth = wrapWidth
+        Return New Size(formatted.WidthIncludingTrailingWhitespace, formatted.Height)
+    End Function
 
     Private Shared Sub SetIfChanged(block As TextBlock, original As String, portuguese As Boolean)
         Dim wanted As String = If(portuguese, Translate(original), original)
@@ -147,7 +203,7 @@ Friend NotInheritable Class Localizer
         {"Make the taskbar background Acrylic/Fluent with a gradient color.", "Deixa o fundo da barra de tarefas em acrílico/Fluent, com uma cor em gradiente."},
         {"Acrylic (can flicker)", "Acrílico (pode piscar)"},
         {"Revert the taskbar to the default background when a window is maximized.", "Volta a barra de tarefas ao fundo padrão quando uma janela é maximizada."},
-        {"Switch back to Default on maximized window", "Voltar ao Padrão com janela maximizada"},
+        {"Switch back to Default on maximized window", "Padrão com janela maximizada"},
         {"Red", "Vermelho"},
         {"Green", "Verde"},
         {"Blue", "Azul"},
@@ -165,21 +221,21 @@ Friend NotInheritable Class Localizer
         {"Only show taskbar background on taskbar icons.", "Mostra o fundo da barra de tarefas só atrás dos ícones."},
         {"Taskbar Segments", "Segmentos da barra"},
         {"Smooth the rounded corners of the segments. Needs a corner radius. Does nothing with the Clear style.", "Suaviza os cantos arredondados dos segmentos. Precisa de um raio dos cantos. Não faz nada no estilo Transparente."},
-        {"Smooth Segment Corners", "Suavizar cantos dos segmentos"},
-        {"Segment Padding", "Espaço lateral dos segmentos"},
+        {"Smooth Segment Corners", "Suavizar cantos"},
+        {"Segment Padding", "Espaço dos segmentos"},
         {"Add extra space on the left and the right of every taskbar segment in pixels.", "Adiciona espaço extra à esquerda e à direita de cada segmento da barra, em pixels."},
         {"Select the Animation you want TaskbarX to use to move the taskbar.", "Escolha a animação que o TaskbarX usa para mover a barra de tarefas."},
         {"Animation Style", "Estilo da animação"},
         {"Select the Animation you want TaskbarX to use to move the taskbar when your laptop is running on battery.", "Escolha a animação que o TaskbarX usa para mover a barra de tarefas quando o notebook está na bateria."},
-        {"Animation Style OnBattery", "Estilo da animação na bateria"},
+        {"Animation Style OnBattery", "Animação na bateria"},
         {"Animation Speed", "Velocidade da animação"},
         {"Set the speed of the Animation in milliseconds.", "Define a velocidade da animação, em milissegundos."},
         {"ms", "ms"},
         {"Create a visualization of the current selected animation options.", "Mostra uma prévia das opções de animação escolhidas."},
         {"Preview", "Prévia"},
-        {"Secondary Taskbar Offset", "Deslocamento da barra secundária"},
+        {"Secondary Taskbar Offset", "Deslocamento secundária"},
         {"Set the offset position based on the center position for the secondary taskbar(s) in pixels. Use '-' for negative numbers.", "Define o deslocamento em relação ao centro para a(s) barra(s) secundária(s), em pixels. Use '-' para números negativos."},
-        {"Primary Taskbar Offset", "Deslocamento da barra principal"},
+        {"Primary Taskbar Offset", "Deslocamento principal"},
         {"Set the offset position based on the center position for the primary taskbar in pixels. Use '-' for negative numbers.", "Define o deslocamento em relação ao centro para a barra principal, em pixels. Use '-' para números negativos."},
         {"Center between Start, Search etc... and the tray on the right with the clock, volume etc... (Keep the distance equal between them)", "Centraliza entre o Iniciar, a Pesquisa etc... e a bandeja à direita com relógio, volume etc... (mantém a distância igual entre eles)"},
         {"Compensate Tray Clock etc...", "Compensar bandeja, relógio etc..."},
@@ -188,7 +244,7 @@ Friend NotInheritable Class Localizer
         {"Skip Resolution", "Ignorar resolução"},
         {"If your resolutions width becomes this value in pixels then TaskbarX will pause and put the icons back to the left. If it changes then it will start centering the icons again.", "Se a largura da resolução chegar a este valor, em pixels, o TaskbarX pausa e devolve os ícones para a esquerda. Quando ela mudar, volta a centralizar os ícones."},
         {"Revert the taskbar back to the left when the icons start overlapping with the Tray area.", "Volta a barra para a esquerda quando os ícones começam a encostar na bandeja."},
-        {"Revert to zero beyond Tray", "Voltar a zero ao passar da bandeja"},
+        {"Revert to zero beyond Tray", "Zerar ao passar da bandeja"},
         {"Taskschedule", "Tarefa agendada"},
         {"Delay", "Atraso"},
         {"Does TaskbarX not run on start-up? Well 6 seconds could be to early for TaskbarX to start. Try increasing this value in seconds.", "O TaskbarX não inicia com o Windows? Seis segundos podem ser cedo demais. Tente aumentar este valor, em segundos."},
@@ -203,26 +259,26 @@ Friend NotInheritable Class Localizer
         {"Generate", "Gerar"},
         {"⚠️ If you want to create your own start-up shortcut then make sure to Remove the Taskschedule above and don't use the Apply button. The Apply button creates the Taskschedule again.", "⚠️ Se você quer criar o seu próprio atalho de inicialização, remova a tarefa agendada acima e não use o botão Aplicar. O botão Aplicar cria a tarefa agendada de novo."},
         {"Only center the primary/default taskbar on your main monitor.", "Centraliza só a barra principal, no monitor principal."},
-        {"Only Center Primary Taskbar", "Centralizar só a barra principal"},
+        {"Only Center Primary Taskbar", "Centralizar só a principal"},
         {"Only center the secondary taskbar(s) on your secondary monitor(s).", "Centraliza só a(s) barra(s) secundária(s), no(s) monitor(es) secundário(s)."},
-        {"Only Center Secondary Taskbar", "Centralizar só a barra secundária"},
+        {"Only Center Secondary Taskbar", "Centralizar só a secundária"},
         {"Do you have custom toolbars like NetSpeedMonitor? Enable this to update the toolbars position when the size of the tray changes.", "Você tem barras de ferramentas próprias, como o NetSpeedMonitor? Ative para atualizar a posição delas quando o tamanho da bandeja mudar."},
         {"Update Taskbar Toolbars", "Atualizar barras de ferramentas"},
         {"Are you a gamer? Well MSAA may interfere with your game while playing. It can cause keyboard ghosting in some games. Enable this to Pause TaskbarX when you are running a game in fullscreen.", "Você joga? O MSAA pode interferir no jogo e causar falhas de teclado em alguns. Ative para pausar o TaskbarX quando houver um jogo em tela cheia."},
-        {"Pause looper when fullscreen app is running", "Pausar com app em tela cheia"},
+        {"Pause looper when fullscreen app is running", "Pausar em tela cheia"},
         {"Hide the Primary Start button.", "Esconde o botão Iniciar da barra principal."},
-        {"Hide Primary Start button", "Esconder Iniciar da barra principal"},
+        {"Hide Primary Start button", "Esconder Iniciar principal"},
         {"Hide the Secondary Start button.", "Esconde o botão Iniciar da barra secundária."},
-        {"Hide Secondary Start button", "Esconder Iniciar da barra secundária"},
+        {"Hide Secondary Start button", "Esconder Iniciar secundário"},
         {"Hide the Primary Tray area with the clock.", "Esconde a bandeja com o relógio da barra principal."},
-        {"Hide Primary Tray area", "Esconder bandeja da barra principal"},
+        {"Hide Primary Tray area", "Esconder bandeja principal"},
         {"Show a trayicon to quickly restart and stop TaskbarX.", "Mostra um ícone na bandeja para reiniciar e parar o TaskbarX rapidamente."},
         {"Show Tray icon", "Mostrar ícone na bandeja"},
         {"Hide the Secondary Tray area with the clock.", "Esconde a bandeja com o relógio da barra secundária."},
-        {"Hide Secondary Tray area", "Esconder bandeja da barra secundária"},
+        {"Hide Secondary Tray area", "Esconder bandeja secundária"},
         {"Refresh Rate", "Taxa de atualização"},
         {"TaskbarX uses a looper to detect changes in the taskbar. The delay is 400ms by default. Making it faster will make TaskbarX respond faster to a change but, will increase CPU Usage.", "O TaskbarX usa um laço para detectar mudanças na barra de tarefas. O intervalo padrão é 400 ms. Menos tempo faz o TaskbarX responder mais rápido, mas usa mais CPU."},
-        {"Refresh Rate OnBattery", "Taxa de atualização na bateria"},
+        {"Refresh Rate OnBattery", "Atualização na bateria"},
         {"Override the Refresh Rate when your laptop is running on battery.", "Substitui a taxa de atualização quando o notebook está na bateria."},
         {"Use Microsoft Active Accessibility to retrieve data from the taskbar.", "Usa o Microsoft Active Accessibility para ler os dados da barra de tarefas."},
         {"Use UI Automation to retrieve data from the taskbar.", "Usa o UI Automation para ler os dados da barra de tarefas."},
@@ -250,11 +306,11 @@ Friend NotInheritable Class Localizer
         {"Close the Configurator.", "Fecha o Configurador."},
         {"Close", "Fechar"},
         {"Stop the TaskbarX background service. And put the icons back to the left.", "Para o TaskbarX em segundo plano e devolve os ícones para a esquerda."},
-        {"Stop TaskbarX", "Parar o TaskbarX"},
+        {"Stop TaskbarX", "Parar TaskbarX"},
         {"Reset all settings back to default. Click 'Apply' to confirm.", "Volta todas as configurações ao padrão. Clique em 'Aplicar' para confirmar."},
         {"Reload current applied settings.", "Recarrega as configurações aplicadas."},
         {"Restart the TaskbarX background service.", "Reinicia o TaskbarX em segundo plano."},
-        {"Restart TaskbarX", "Reiniciar o TaskbarX"},
+        {"Restart TaskbarX", "Reiniciar TaskbarX"},
         {"Show console output for debugging.", "Mostra a saída do console para depuração."},
         {"Show Console", "Mostrar console"},
         {"Language", "Idioma"},

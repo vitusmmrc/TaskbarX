@@ -905,12 +905,18 @@ Public Class TaskbarCenter
                         Dim WindowWidth As Integer = TrayRect.Right - TrayRect.Left
                         Dim WindowHeight As Integer = TrayRect.Bottom - TrayRect.Top
 
+                        'The last column of pixels at the edge of the screen belongs to the button as well, over
+                        'the whole height of the taskbar, also when the button itself is not found
                         Dim PeekLeft As Integer, PeekRight As Integer
-                        If TaskbarControls.TryGetPeekRange(CType(TrayWndHandle, IntPtr), PeekLeft, PeekRight) Then
-                            'A few pixels between the button and the edge of the screen would not react to the mouse
-                            If WindowWidth - PeekRight <= 8 Then PeekRight = WindowWidth
-                            Segments.Add(New SegmentShape(PeekLeft, 0, PeekRight, WindowHeight, 0, False))
+                        Dim PeekFound As Boolean = TaskbarControls.TryGetPeekRange(CType(TrayWndHandle, IntPtr), PeekLeft, PeekRight)
+                        If PeekFound Then
+                            PeekRight = WindowWidth
+                        ElseIf TrayWndClassName.ToString = "Shell_TrayWnd" Then
+                            PeekLeft = WindowWidth - 3
+                            PeekRight = WindowWidth
                         End If
+                        If PeekRight > PeekLeft Then Segments.Add(New SegmentShape(PeekLeft, 0, PeekRight, WindowHeight, 0, False))
+                        TaskbarControls.LogOnce("peek" & TrayWndHandle.ToString, "taskbar window " & TrayRect.Left & ".." & TrayRect.Right & " x " & TrayRect.Top & ".." & TrayRect.Bottom & ", peek strip " & PeekLeft & ".." & PeekRight)
 
                         Dim PaddedSegments As SegmentShape() = SegmentGeometry.Pad(Segments, WindowWidth, WindowHeight)
                         Dim Totalreg As IntPtr = SegmentGeometry.CreateRegion(PaddedSegments)

@@ -248,17 +248,11 @@ Public Class TaskbarStyle
                 Try
 
                     'Setting the same style again changes nothing for Windows, so the blur keeps showing what
-                    'was behind the taskbar before. A change of one step of the opacity makes it blur again.
+                    'was behind the taskbar before. A change of one step of the opacity (it flips between two
+                    'neighbouring values, and is only set once) makes it blur again.
                     If RefreshRequested Then
                         RefreshRequested = False
-                        Dim original As Integer = accent.GradientColor
-                        accent.GradientColor = original Xor &H1000000
-                        Marshal.StructureToPtr(accent, accentPtr, False)
-                        For Each tray As IntPtr In trays
-                            Win32.SetWindowCompositionAttribute(tray, data)
-                        Next
-                        System.Threading.Thread.Sleep(20)
-                        accent.GradientColor = original
+                        accent.GradientColor = accent.GradientColor Xor &H1000000
                         Marshal.StructureToPtr(accent, accentPtr, False)
                     End If
 

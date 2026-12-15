@@ -217,6 +217,18 @@ Class MainWindow
 
     Private languageload As Boolean
 
+    'The layout is made for one size, so a bigger window shows it bigger instead of with empty space
+    Private Const DesignWidth As Double = 863.329
+    Private Const DesignHeight As Double = 649.581
+
+    Private Sub Window_SizeChanged(sender As Object, e As SizeChangedEventArgs)
+        Dim content As FrameworkElement = TryCast(Me.Content, FrameworkElement)
+        If content Is Nothing Then Exit Sub
+
+        Dim scale As Double = Math.Max(1.0, Math.Min(Me.ActualWidth / DesignWidth, Me.ActualHeight / DesignHeight))
+        content.LayoutTransform = New ScaleTransform(scale, scale)
+    End Sub
+
     Private Sub languagebox_SelectionChanged(sender As Object, e As SelectionChangedEventArgs)
         If languageload Then Exit Sub
 
@@ -228,6 +240,8 @@ Class MainWindow
     Private Async Sub Window_Loaded(ByVal sender As Object, ByVal e As EventArgs)
 
         InitializeComponent()
+
+        AddHandler Me.SizeChanged, AddressOf Window_SizeChanged
 
         'Texts of the window in the language in use (Windows language, or the choice in the About tab)
         languageload = True
