@@ -16,8 +16,6 @@ Friend NotInheritable Class WindowWatcher
     Private Const EVENT_SYSTEM_MINIMIZEEND As UInteger = &H17
     Private Const EVENT_OBJECT_CREATE As UInteger = &H8000UI
     Private Const EVENT_OBJECT_SHOW As UInteger = &H8002UI
-    Private Const EVENT_OBJECT_HIDE As UInteger = &H8003UI
-    Private Const EVENT_OBJECT_NAMECHANGE As UInteger = &H800CUI
     Private Const WINEVENT_OUTOFCONTEXT As UInteger = 0
     Private Const WINEVENT_SKIPOWNPROCESS As UInteger = 2
     Private Const OBJID_WINDOW As Integer = 0
@@ -27,10 +25,6 @@ Friend NotInheritable Class WindowWatcher
 
     <DllImport("user32.dll")>
     Private Shared Function SetWinEventHook(eventMin As UInteger, eventMax As UInteger, moduleHandle As IntPtr, callback As WinEventProc, processId As UInteger, threadId As UInteger, flags As UInteger) As IntPtr
-    End Function
-
-    <DllImport("user32.dll")>
-    Private Shared Function GetForegroundWindow() As IntPtr
     End Function
 
     <DllImport("user32.dll")>
@@ -60,8 +54,7 @@ Friend NotInheritable Class WindowWatcher
             SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, IntPtr.Zero, callback, 0, 0, flags)
             SetWinEventHook(EVENT_SYSTEM_MOVESIZEEND, EVENT_SYSTEM_MOVESIZEEND, IntPtr.Zero, callback, 0, 0, flags)
             SetWinEventHook(EVENT_SYSTEM_MINIMIZESTART, EVENT_SYSTEM_MINIMIZEEND, IntPtr.Zero, callback, 0, 0, flags)
-            SetWinEventHook(EVENT_OBJECT_CREATE, EVENT_OBJECT_HIDE, IntPtr.Zero, callback, 0, 0, flags)
-            SetWinEventHook(EVENT_OBJECT_NAMECHANGE, EVENT_OBJECT_NAMECHANGE, IntPtr.Zero, callback, 0, 0, flags)
+            SetWinEventHook(EVENT_OBJECT_CREATE, EVENT_OBJECT_SHOW, IntPtr.Zero, callback, 0, 0, flags)
             Application.Run()
         Catch ex As Exception
             Console.WriteLine("@WindowWatcher | " & ex.Message)
@@ -74,8 +67,11 @@ Friend NotInheritable Class WindowWatcher
 
             If eventType = EVENT_OBJECT_CREATE OrElse eventType = EVENT_OBJECT_SHOW Then onNewWindow(window)
 
-            'A title that changes somewhere in the background does not change what is behind the taskbar
-            If eventType <> EVENT_OBJECT_NAMECHANGE OrElse window = GetForegroundWindow() Then onChange(window)
+            'Only what really changes the picture behind the taskbar: a window gets the focus (this is also
+            'what happens when one opens or closes), is minimized or restored, or has been moved or resized.
+            'Windows that show up and disappear all the time, tooltips for example, do not count.
+            If eventType = EVENT_SYSTEM_FOREGROUND OrElse eventType = EVENT_SYSTEM_MOVESIZEEND OrElse
+               eventType = EVENT_SYSTEM_MINIMIZESTART OrElse eventType = EVENT_SYSTEM_MINIMIZEEND Then onChange(window)
         Catch
         End Try
     End Sub
