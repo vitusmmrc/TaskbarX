@@ -45,8 +45,8 @@ Friend NotInheritable Class TaskbarControls
     End Function
 
     'Widens the horizontal range of the Start segment to the controls beside the Start button, in
-    'coordinates of the taskbar window. Nothing changes when they are hidden.
-    Public Shared Sub ExtendStartRange(tray As IntPtr, notifyLeft As Integer, ByRef left As Integer, ByRef right As Integer)
+    'coordinates of the taskbar window. Nothing changes when they are hidden, and False is returned.
+    Public Shared Function ExtendStartRange(tray As IntPtr, notifyLeft As Integer, ByRef left As Integer, ByRef right As Integer) As Boolean
         Dim first As Integer, last As Integer
         Dim found As Boolean = TryGetRange(tray, notifyLeft, first, last)
 
@@ -57,10 +57,11 @@ Friend NotInheritable Class TaskbarControls
             SegmentHelper.Log("taskbar children: " & description & If(found, " -> controls beside Start " & first & ".." & last, " -> no controls beside Start"))
         End If
 
-        If Not found Then Exit Sub
+        If Not found Then Return False
         left = Math.Min(left, first)
         right = Math.Max(right, last)
-    End Sub
+        Return True
+    End Function
 
     'Class and place of every visible direct child of the taskbar
     Private Shared Function Describe(tray As IntPtr) As String
