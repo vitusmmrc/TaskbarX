@@ -136,8 +136,9 @@ Friend NotInheritable Class SegmentGeometry
     Public Shared Function EdgePixels(shapes As IEnumerable(Of SegmentShape)) As List(Of EdgePixel)
         Dim pixels As New List(Of EdgePixel)
 
+        Dim all As SegmentShape() = shapes.ToArray()
         Dim index As Integer = -1
-        For Each shape In shapes
+        For Each shape In all
             index += 1
             Dim radius As Double = CornerRadius(shape)
             If radius <= 0 Then Continue For
@@ -151,16 +152,25 @@ Friend NotInheritable Class SegmentGeometry
                     If coverage(column, row) = 0 Then Continue For
                     Dim alpha As Integer = coverage(column, row) * 255 \ FullCoverage
 
-                    pixels.Add(New EdgePixel With {.X = shape.Left + column, .Y = shape.Top + row, .Shape = index, .Corner = 0, .Alpha = alpha})
-                    pixels.Add(New EdgePixel With {.X = shape.Right - 1 - column, .Y = shape.Top + row, .Shape = index, .Corner = 1, .Alpha = alpha})
-                    pixels.Add(New EdgePixel With {.X = shape.Left + column, .Y = shape.Bottom - 1 - row, .Shape = index, .Corner = 2, .Alpha = alpha})
-                    pixels.Add(New EdgePixel With {.X = shape.Right - 1 - column, .Y = shape.Bottom - 1 - row, .Shape = index, .Corner = 3, .Alpha = alpha})
+                    AddEdgePixel(pixels, all, index, 0, shape.Left + column, shape.Top + row, alpha)
+                    AddEdgePixel(pixels, all, index, 1, shape.Right - 1 - column, shape.Top + row, alpha)
+                    AddEdgePixel(pixels, all, index, 2, shape.Left + column, shape.Bottom - 1 - row, alpha)
+                    AddEdgePixel(pixels, all, index, 3, shape.Right - 1 - column, shape.Bottom - 1 - row, alpha)
                 Next
             Next
         Next
 
         Return pixels
     End Function
+
+    'Pixels that a shape without rounded corners (the peek button) already fills completely need no
+    'smoothing, it would only make them denser
+    Private Shared Sub AddEdgePixel(pixels As List(Of EdgePixel), all As SegmentShape(), shape As Integer, corner As Integer, x As Integer, y As Integer, alpha As Integer)
+        For i As Integer = 0 To all.Length - 1
+            If i <> shape AndAlso all(i).Diameter <= 0 AndAlso x >= all(i).Left AndAlso x < all(i).Right AndAlso y >= all(i).Top AndAlso y < all(i).Bottom Then Exit Sub
+        Next
+        pixels.Add(New EdgePixel With {.X = x, .Y = y, .Shape = shape, .Corner = corner, .Alpha = alpha})
+    End Sub
 
 #End Region
 

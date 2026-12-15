@@ -1,5 +1,6 @@
 ﻿Option Strict On
 
+Imports System.Drawing
 Imports System.Runtime.InteropServices
 Imports System.Text
 
@@ -9,6 +10,7 @@ Friend NotInheritable Class TaskbarControls
 
     Private Shared ReadOnly ControlClasses As String() = {"TrayDummySearchControl", "TrayButton"}
     Private Shared lastLogged As String
+    Private Shared lastPeekLogged As String
 
     <StructLayout(LayoutKind.Sequential)>
     Private Structure RECT
@@ -61,6 +63,52 @@ Friend NotInheritable Class TaskbarControls
         left = Math.Min(left, first)
         right = Math.Max(right, last)
         Return True
+    End Function
+
+    'The "show desktop" (peek) button at the end of the notification area, in coordinates of the
+    'taskbar window. It is a child of the notification area, so it is searched among all descendants.
+    Public Shared Function TryGetPeekRange(tray As IntPtr, ByRef left As Integer, ByRef right As Integer) As Boolean
+        Dim trayRect As RECT
+        If tray = IntPtr.Zero OrElse Not GetWindowRect(tray, trayRect) Then Return False
+
+        Dim lowest As Integer = Integer.MaxValue
+        Dim highest As Integer = Integer.MinValue
+        Dim callback As New EnumProc(Function(window As IntPtr, lParam As IntPtr) As Boolean
+                                         Dim rect As RECT
+                                         If IsWindowVisible(window) AndAlso ClassOf(window) = "TrayShowDesktopButtonWClass" AndAlso
+                                            GetWindowRect(window, rect) AndAlso rect.Right > rect.Left Then
+                                             lowest = Math.Min(lowest, rect.Left - trayRect.Left)
+                                             highest = Math.Max(highest, rect.Right - trayRect.Left)
+                                         End If
+                                         Return True
+                                     End Function)
+        EnumChildWindows(tray, callback, IntPtr.Zero)
+
+        Dim found As Boolean = lowest <= highest
+        Dim description As String = If(found, lowest & ".." & highest, "none")
+        If description <> lastPeekLogged Then
+            lastPeekLogged = description
+            SegmentHelper.Log("peek button: " & description)
+        End If
+
+        left = lowest
+        right = highest
+        Return found
+    End Function
+
+    'The peek button of a taskbar in coordinates of the screen
+    Public Shared Function TryGetPeekScreenRect(tray As IntPtr, ByRef rect As Rectangle) As Boolean
+        Dim result As Rectangle = Rectangle.Empty
+        Dim callback As New EnumProc(Function(window As IntPtr, lParam As IntPtr) As Boolean
+                                         Dim r As RECT
+                                         If IsWindowVisible(window) AndAlso ClassOf(window) = "TrayShowDesktopButtonWClass" AndAlso GetWindowRect(window, r) Then
+                                             result = Rectangle.FromLTRB(r.Left, r.Top, r.Right, r.Bottom)
+                                         End If
+                                         Return True
+                                     End Function)
+        EnumChildWindows(tray, callback, IntPtr.Zero)
+        rect = result
+        Return Not result.IsEmpty
     End Function
 
     'Class and place of every visible direct child of the taskbar

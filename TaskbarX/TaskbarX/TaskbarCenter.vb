@@ -897,6 +897,13 @@ Public Class TaskbarCenter
                             Segments.Add(New SegmentShape(StartLeft, 0, StartRight, startseg.Bottom + 1, Settings.TaskbarRounding, HasControls))
                         End If
 
+                        'The peek button ("show desktop") keeps its whole area, also where the corners of the
+                        'segment would cut it off, so that hovering and clicking it works like it always did
+                        Dim PeekLeft As Integer, PeekRight As Integer
+                        If TaskbarControls.TryGetPeekRange(CType(TrayWndHandle, IntPtr), PeekLeft, PeekRight) Then
+                            Segments.Add(New SegmentShape(PeekLeft, 0, PeekRight, TrayWndPos.height, 0, False))
+                        End If
+
                         Dim PaddedSegments As SegmentShape() = SegmentGeometry.Pad(Segments, TrayWndPos.width, TrayWndPos.height)
                         Dim Totalreg As IntPtr = SegmentGeometry.CreateRegion(PaddedSegments)
 
