@@ -1,5 +1,6 @@
 ﻿Option Strict On
 
+Imports System.Drawing
 Imports System.Runtime.InteropServices
 Imports System.Text
 Imports System.Threading
@@ -43,6 +44,13 @@ Public Class SegmentHelper
     Private Const MOUSEEVENTF_MOVE As UInteger = 1
     Private Const RDW_REFRESH As UInteger = &H485    'invalidate, erase, frame, all children
     Private Const GWL_STYLE As Integer = -16
+    Private Const GWL_EXSTYLE As Integer = -20
+    Private Const WS_EX_TOOLWINDOW As Integer = &H80
+    Private Const DWMWA_CLOAKED As Integer = 14
+    Private Const RDW_REDRAW As UInteger = &H81      'invalidate, all children
+    Private Const BlurRefreshMs As Integer = 250     'least time between two refreshes of the blur
+    Private Const BlurBeatMs As Integer = 1000       'refresh even when no event came
+    Private Const PeekPauseMs As Integer = 3000      'quiet time around the "show desktop" button
     Private Const WS_CAPTION As Integer = &HC00000
     Private Const WS_THICKFRAME As Integer = &H40000
     Private Const GW_HWNDPREV As UInteger = 3
@@ -106,6 +114,14 @@ Public Class SegmentHelper
 
     <DllImport("user32.dll")>
     Private Shared Function IsWindow(hWnd As IntPtr) As Boolean
+    End Function
+
+    <DllImport("user32.dll")>
+    Private Shared Function IsIconic(hWnd As IntPtr) As Boolean
+    End Function
+
+    <DllImport("dwmapi.dll")>
+    Private Shared Function DwmGetWindowAttribute(hWnd As IntPtr, attribute As Integer, ByRef value As Integer, size As Integer) As Integer
     End Function
 
     <DllImport("user32.dll")>
@@ -234,6 +250,10 @@ Public Class SegmentHelper
     Private Shared behindWindow As IntPtr   'maximized window that keeps the taskbar behind it
     Private Shared behindCount As Integer
     Private Shared nextNudge As DateTime
+    Private Shared peekPausedUntil As DateTime
+    Private Shared blurPending As Boolean
+    Private Shared nextBlurRefresh As DateTime
+    Private Shared nextBlurBeat As DateTime
 
     Private Shared edgeFillActive As Boolean
     Private Shared edgeFillTray As IntPtr
@@ -273,7 +293,7 @@ Public Class SegmentHelper
         worker.IsBackground = True
         worker.Start()
 
-        WindowWatcher.Start(AddressOf MarkNewWindow)
+        WindowWatcher.Start(AddressOf MarkNewWindow, AddressOf OnWindowChanged)
     End Sub
 
     'Stops the helper and gives everything back to Explorer
@@ -366,11 +386,14 @@ Public Class SegmentHelper
             nextSlowTick = DateTime.UtcNow.AddMilliseconds(SlowTickMs)
             MarkWindows(True)     'before the work area grows, so windows resized by it are already marked
             ExtendWorkAreas()
+            UpdatePeekPause()
             UpdateFullscreen()
             KeepTaskbarInFront()
             UpdateEdgeFillTarget()
             LogForeground()
         End If
+
+        RefreshBlur()
 
         'The copy of the pixel row follows the window content, so it is refreshed on every tick
         If edgeFillActive Then
@@ -511,30 +534,54 @@ Public Class SegmentHelper
 
 #Region "Fixed taskbar: last pixel row"
 
-    'Decides whether the last pixel row has to be filled: dark theme, a maximized window of a
-    'listed class in front and a visible taskbar on the same monitor
+    'Decides whether the last pixel row has to be filled: dark theme, a visible taskbar and a window
+    'of a listed class as the topmost maximized window of the monitor. Other windows on top of it,
+    'that are not maximized, do not change that, the row is still visible next to them.
     Private Shared Sub UpdateEdgeFillTarget()
-        Dim foreground As IntPtr = GetForegroundWindow()
         edgeFillActive = False
 
-        If foreground <> IntPtr.Zero AndAlso IsDarkMode() AndAlso IsZoomed(foreground) AndAlso
-           Array.IndexOf(EdgeFillClasses, ClassOf(foreground)) >= 0 Then
-            Dim monitor As IntPtr = MonitorFromWindow(foreground, MONITOR_DEFAULTTONEAREST)
-
+        If IsDarkMode() Then
             For Each tray In trays.Keys
                 Dim window As RECT, info As MONITORINFO, trayMonitor As IntPtr
-                If TryGetBottomTaskbar(tray, window, info, trayMonitor) AndAlso trayMonitor = monitor AndAlso
-                   window.Top < info.rcMonitor.Bottom - HiddenTolerance AndAlso info.rcWork.Bottom >= info.rcMonitor.Bottom Then
-                    edgeFillTray = tray
-                    edgeFillMonitor = info.rcMonitor
-                    edgeFillActive = True
-                    Exit For
+                If TryGetBottomTaskbar(tray, window, info, trayMonitor) AndAlso window.Top < info.rcMonitor.Bottom - HiddenTolerance AndAlso
+                   info.rcWork.Bottom >= info.rcMonitor.Bottom Then
+                    Dim top As IntPtr = TopMaximizedWindow(trayMonitor)
+
+                    If top <> IntPtr.Zero AndAlso Array.IndexOf(EdgeFillClasses, ClassOf(top)) >= 0 Then
+                        edgeFillTray = tray
+                        edgeFillMonitor = info.rcMonitor
+                        edgeFillActive = True
+                        Exit For
+                    End If
                 End If
             Next
         End If
 
         If Not edgeFillActive Then BottomEdgeFill.Hide()
     End Sub
+
+    'The maximized window that is in front of all others on the monitor, if there is one
+    Private Shared Function TopMaximizedWindow(monitor As IntPtr) As IntPtr
+        Dim found As IntPtr = IntPtr.Zero
+        Dim callback As New EnumProc(Function(window As IntPtr, lParam As IntPtr) As Boolean
+                                         If IsWindowVisible(window) AndAlso Not IsIconic(window) AndAlso IsZoomed(window) AndAlso
+                                            (GetStyle(window, GWL_EXSTYLE) And WS_EX_TOOLWINDOW) = 0 AndAlso
+                                            Not IsShellWindow(window) AndAlso Not IsCloaked(window) AndAlso
+                                            MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST) = monitor Then
+                                             found = window
+                                             Return False 'the windows come in z-order, the first one is in front
+                                         End If
+                                         Return True
+                                     End Function)
+        EnumWindows(callback, IntPtr.Zero)
+        Return found
+    End Function
+
+    'Windows of other virtual desktops and hidden store apps are still "visible" but cloaked
+    Private Shared Function IsCloaked(window As IntPtr) As Boolean
+        Dim cloaked As Integer = 0
+        Return DwmGetWindowAttribute(window, DWMWA_CLOAKED, cloaked, 4) = 0 AndAlso cloaked <> 0
+    End Function
 
     Private Shared Sub DeactivateEdgeFill()
         If edgeFillActive Then
@@ -620,7 +667,10 @@ Public Class SegmentHelper
         Dim foreground As IntPtr = GetForegroundWindow()
         Dim monitor As IntPtr
 
-        If foreground = IntPtr.Zero OrElse IsRealFullscreen(foreground, monitor) OrElse Not (IsZoomed(foreground) OrElse CoversMonitor(foreground, monitor)) Then
+        'Not while the desktop is shown or peeked at, and only for a real window of an app
+        If DateTime.UtcNow < peekPausedUntil OrElse foreground = IntPtr.Zero OrElse IsShellWindow(foreground) OrElse
+           Not IsWindowVisible(foreground) OrElse IsIconic(foreground) OrElse IsCloaked(foreground) OrElse
+           IsRealFullscreen(foreground, monitor) OrElse Not (IsZoomed(foreground) OrElse CoversMonitor(foreground, monitor)) Then
             behindCount = 0
             Exit Sub
         End If
@@ -717,6 +767,54 @@ Public Class SegmentHelper
         Loop
         Return False
     End Function
+
+#End Region
+
+#Region "Peek and blur"
+
+    'While the mouse is on the "show desktop" button, or the desktop is in front, Explorer is busy
+    'with hiding and restoring the windows, and nothing of ours may touch them in that time
+    Private Shared Sub UpdatePeekPause()
+        Dim cursor As POINT
+        Dim foreground As IntPtr = GetForegroundWindow()
+        Dim paused As Boolean = foreground <> IntPtr.Zero AndAlso IsShellWindow(foreground)
+
+        If Not paused AndAlso GetCursorPos(cursor) Then
+            For Each tray In trays.Keys
+                Dim peek As Rectangle
+                If TaskbarControls.TryGetPeekScreenRect(tray, peek) Then
+                    peek.Inflate(2, 2)
+                    If peek.Contains(cursor.X, cursor.Y) Then
+                        paused = True
+                        Exit For
+                    End If
+                End If
+            Next
+        End If
+
+        If paused Then peekPausedUntil = DateTime.UtcNow.AddMilliseconds(PeekPauseMs)
+    End Sub
+
+    'The blur of the taskbar is made of what is behind it. Explorer only redraws the taskbar when
+    'something of its own changes, so it is asked to do it when windows come, go, change their title
+    'or the focus, and once a second besides.
+    Friend Shared Sub OnWindowChanged()
+        blurPending = True
+    End Sub
+
+    Private Shared Sub RefreshBlur()
+        If Settings.TaskbarStyle <> 2 AndAlso Settings.TaskbarStyle <> 3 Then Exit Sub
+
+        Dim now As DateTime = DateTime.UtcNow
+        If now < nextBlurRefresh OrElse Not (blurPending OrElse now >= nextBlurBeat) Then Exit Sub
+
+        blurPending = False
+        nextBlurRefresh = now.AddMilliseconds(BlurRefreshMs)
+        nextBlurBeat = now.AddMilliseconds(BlurBeatMs)
+        For Each tray In trays.Keys
+            RedrawWindow(tray, IntPtr.Zero, IntPtr.Zero, RDW_REDRAW)
+        Next
+    End Sub
 
 #End Region
 
