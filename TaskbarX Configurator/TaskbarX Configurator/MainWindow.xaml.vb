@@ -263,6 +263,7 @@ Class MainWindow
         tsop.Value = 100
 
         tbrounding.Value = 0
+        tbsgpadding.Value = 0
 
         ComboBox1.Items.Add("none")
         ComboBox1.Items.Add("linear")
@@ -474,6 +475,16 @@ Class MainWindow
                     If argument.Contains("-tbsg=") Then
                         If val(1) = "1" Then
                             tbsegments.IsChecked = True
+                        End If
+                    End If
+
+                    If argument.Contains("-sgp=") Then
+                        tbsgpadding.Text = val(1)
+                    End If
+
+                    If argument.Contains("-sgs=") Then
+                        If val(1) = "1" Then
+                            tbsgsmooth.IsChecked = True
                         End If
                     End If
 
@@ -700,6 +711,16 @@ Class MainWindow
                         End If
                     End If
 
+                    If argument.Contains("-sgp=") Then
+                        tbsgpadding.Text = val(1)
+                    End If
+
+                    If argument.Contains("-sgs=") Then
+                        If val(1) = "1" Then
+                            tbsgsmooth.IsChecked = True
+                        End If
+                    End If
+
                     If argument.Contains("-tsop=") Then
                         tsop.Value = CDbl(val(1))
                     End If
@@ -860,6 +881,14 @@ Class MainWindow
 
                 If tbsegments.IsChecked = True Then
                     parameters &= "-tbsg=1 "
+                End If
+
+                If Not tbsgpadding.Text = Nothing Then
+                    parameters &= "-sgp=" & tbsgpadding.Text & " "
+                End If
+
+                If tbsgsmooth.IsChecked = True Then
+                    parameters &= "-sgs=1 "
                 End If
 
                 If Not NumericUpDown4.Text = Nothing Then
@@ -1089,6 +1118,14 @@ Class MainWindow
 
         If tbsegments.IsChecked = True Then
             parameters &= "-tbsg=1 "
+        End If
+
+        If Not tbsgpadding.Text = Nothing Then
+            parameters &= "-sgp=" & tbsgpadding.Text & " "
+        End If
+
+        If tbsgsmooth.IsChecked = True Then
+            parameters &= "-sgs=1 "
         End If
 
         If Not NumericUpDown4.Text = Nothing Then
@@ -1332,6 +1369,14 @@ Class MainWindow
 
         If tbsegments.IsChecked = True Then
             parameters &= "-tbsg=1 "
+        End If
+
+        If Not tbsgpadding.Text = Nothing Then
+            parameters &= "-sgp=" & tbsgpadding.Text & " "
+        End If
+
+        If tbsgsmooth.IsChecked = True Then
+            parameters &= "-sgs=1 "
         End If
 
         If Not NumericUpDown1.Text = Nothing Then
@@ -1579,6 +1624,16 @@ Class MainWindow
                         End If
                     End If
 
+                    If argument.Contains("-sgp=") Then
+                        tbsgpadding.Text = val(1)
+                    End If
+
+                    If argument.Contains("-sgs=") Then
+                        If val(1) = "1" Then
+                            tbsgsmooth.IsChecked = True
+                        End If
+                    End If
+
                     If argument.Contains("-tsop=") Then
                         tsop.Value = CDbl(val(1))
                     End If
@@ -1800,6 +1855,14 @@ Class MainWindow
 
         If tbsegments.IsChecked = True Then
             parameters &= "-tbsg=1 "
+        End If
+
+        If Not tbsgpadding.Text = Nothing Then
+            parameters &= "-sgp=" & tbsgpadding.Text & " "
+        End If
+
+        If tbsgsmooth.IsChecked = True Then
+            parameters &= "-sgs=1 "
         End If
 
         If Not NumericUpDown4.Text = Nothing Then
@@ -2298,6 +2361,14 @@ Class MainWindow
 
         If tbsegments.IsChecked = True Then
             parameters &= "-tbsg=1 "
+        End If
+
+        If Not tbsgpadding.Text = Nothing Then
+            parameters &= "-sgp=" & tbsgpadding.Text & " "
+        End If
+
+        If tbsgsmooth.IsChecked = True Then
+            parameters &= "-sgs=1 "
         End If
 
         If Not ComboBox2.SelectedItem Is Nothing Then

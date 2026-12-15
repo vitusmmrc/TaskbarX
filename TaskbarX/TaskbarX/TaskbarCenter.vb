@@ -423,6 +423,9 @@ Public Class TaskbarCenter
 
                     'Go through each taskbar and result in a unique string containing the current state
 
+                    'A change of the search box (hidden, icon, box) has to rebuild the segments
+                    results = results & TaskbarControls.Signature()
+
                     Dim i As Integer = 0
 
                     For Each TaskList In TaskObjects
@@ -881,30 +884,22 @@ Public Class TaskbarCenter
                         ''Win32.SetWindowRgn(CType(TrayWndHandle, IntPtr), Win32.CreateRoundRectRgn(TaskbarLeft + Position + 4, ttseg.Top, TaskbarLeft + Position + TaskbarWidth - 2, ttseg.Bottom + 1, Settings.TaskbarRounding, Settings.TaskbarRounding), True)
                         ''Else
 
-                        Dim Tasklist_rgn As IntPtr = Win32.CreateRoundRectRgn(TaskbarLeft + Position + 4, ttseg.Top, TaskbarLeft + Position + TaskbarWidth - 2, ttseg.Bottom + 1, Settings.TaskbarRounding, Settings.TaskbarRounding)
-                        Dim NotifyTray_rgn As IntPtr = Win32.CreateRoundRectRgn(TrayNotifyPos.left, 0, TrayNotifyPos.left + TrayNotifyPos.width, TrayNotifyPos.top + TrayNotifyPos.height, Settings.TaskbarRounding, Settings.TaskbarRounding)
-                        Dim Start_rgn As IntPtr = Win32.CreateRoundRectRgn(startseg.Left, 0, startseg.Right, startseg.Bottom, Settings.TaskbarRounding, Settings.TaskbarRounding)
-                        ''Dim Search_rgn As IntPtr = Win32.CreateRectRgn(searchseg.Left, 0, searchseg.Right, searchseg.Bottom)
-                        ''Dim Cortana_rgn As IntPtr = Win32.CreateRectRgn(cortanaseg.Left, 0, cortanaseg.Right, cortanaseg.Bottom)
-                        ''Dim TaskView_rgn As IntPtr = Win32.CreateRectRgn(taskviewseg.Left, 0, taskviewseg.Right, taskviewseg.Bottom)
-                        Dim Clock_rgn As IntPtr = Win32.CreateRoundRectRgn(clockseg.Left, 0, clockseg.Right, clockseg.Bottom, Settings.TaskbarRounding, Settings.TaskbarRounding)
-
-
-                        Dim Totalreg As IntPtr = Win32.CreateRoundRectRgn(0, 0, 0, 0, 0, 0)
-                        Win32.CombineRgn(Totalreg, Tasklist_rgn, NotifyTray_rgn, 2)
-
+                        Dim Segments As New List(Of SegmentShape) From {
+                            New SegmentShape(TaskbarLeft + Position + 4, ttseg.Top, TaskbarLeft + Position + TaskbarWidth - 2, ttseg.Bottom + 1, Settings.TaskbarRounding),
+                            New SegmentShape(TrayNotifyPos.left, 0, TrayNotifyPos.left + TrayNotifyPos.width + 1, TrayNotifyPos.top + TrayNotifyPos.height, Settings.TaskbarRounding)
+                        }
                         If TrayWndClassName.ToString = "Shell_TrayWnd" Then
-                            Win32.CombineRgn(Totalreg, Totalreg, Start_rgn, 2)
+                            'The search box or button, Cortana and Task View belong to the Start segment
+                            Dim StartLeft As Integer = startseg.Left
+                            Dim StartRight As Integer = startseg.Right + 1
+                            TaskbarControls.ExtendStartRange(CType(TrayWndHandle, IntPtr), TrayNotifyPos.left, StartLeft, StartRight)
+                            Segments.Add(New SegmentShape(StartLeft, 0, StartRight, startseg.Bottom + 1, Settings.TaskbarRounding))
                         End If
 
-                        ''Win32.CombineRgn(Totalreg, Totalreg, Search_rgn, 2)
-                        ''Win32.CombineRgn(Totalreg, Totalreg, Cortana_rgn, 2)
-                        ''Win32.CombineRgn(Totalreg, Totalreg, TaskView_rgn, 2)
-                        '' Win32.CombineRgn(Totalreg, Totalreg, Clock_rgn, 2)
+                        Dim PaddedSegments As SegmentShape() = SegmentGeometry.Pad(Segments, TrayWndPos.width)
+                        Dim Totalreg As IntPtr = SegmentGeometry.CreateRegion(PaddedSegments)
 
-
-
-                        Win32.SetWindowRgn(CType(TrayWndHandle, IntPtr), Totalreg, True)
+                        SegmentHelper.ApplySegments(TrayWndHandle, Totalreg, PaddedSegments)
 
                         ''Win32.SetWindowRgn(CType(TrayWndHandle, IntPtr), Win32.CreateRectRgn(TaskbarLeft + Position + 4, ttseg.Top, TaskbarLeft + Position + TaskbarWidth - 2, ttseg.Bottom + 1), True)
                         ' End If

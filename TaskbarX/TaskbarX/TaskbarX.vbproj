@@ -160,6 +160,13 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="MSAA.vb" />
+    <Compile Include="BottomEdgeFill.vb" />
+    <Compile Include="CornerSmoother.vb" />
+    <Compile Include="LayeredOverlay.vb" />
+    <Compile Include="SegmentGeometry.vb" />
+    <Compile Include="TaskbarControls.vb" />
+    <Compile Include="WindowWatcher.vb" />
+    <Compile Include="SegmentHelper.vb" />
     <Compile Include="Settings.vb" />
     <Compile Include="TaskbarAnimate.vb" />
     <Compile Include="Easings.vb" />

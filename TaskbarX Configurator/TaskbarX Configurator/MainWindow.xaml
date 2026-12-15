@@ -108,6 +108,10 @@
                     <TextBlock HorizontalAlignment="Left" Margin="163,228,0,0" TextWrapping="Wrap" Text="Corner Radius" VerticalAlignment="Top" Width="201" Grid.Column="1" />
                     <TextBlock HorizontalAlignment="Left" Margin="251,258,0,0" TextWrapping="Wrap" Text="px" VerticalAlignment="Top" Width="201" Grid.Column="1" />
                     <CheckBox ToolTip="Only show taskbar background on taskbar icons." x:Name="tbsegments" Content="Taskbar Segments" Margin="309,252,0,0" Width="365" Height="32" Grid.Column="1" VerticalAlignment="Top" />
+                    <CheckBox ToolTip="Smooth the rounded corners of the segments. Needs a corner radius and a taskbar style with a color (Blur, Acrylic, Transparent Gradient or Opaque)." x:Name="tbsgsmooth" Content="Smooth Segment Corners" Margin="309,288,0,0" Width="365" Height="32" Grid.Column="1" VerticalAlignment="Top" />
+                    <TextBlock HorizontalAlignment="Left" Margin="163,296,0,0" TextWrapping="Wrap" Text="Segment Padding" VerticalAlignment="Top" Width="201" Grid.Column="1" />
+                    <ui:NumberBox ToolTip="Add extra space on the left and the right of every taskbar segment in pixels." x:Name="tbsgpadding" Text="0" HorizontalAlignment="Left" Margin="163,320,0,0" VerticalAlignment="Top" Width="83" PreviewTextInput="NumberValidationTextBox" Grid.Column="1" />
+                    <TextBlock HorizontalAlignment="Left" Margin="251,326,0,0" TextWrapping="Wrap" Text="px" VerticalAlignment="Top" Width="201" Grid.Column="1" />
                 </Grid>
             </TabItem>
             <TabItem>
