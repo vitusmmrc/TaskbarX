@@ -49,6 +49,9 @@ Public Class SegmentHelper
     Private Const SWP_NOSIZE As UInteger = 1
     Private Const SWP_NOMOVE As UInteger = 2
     Private Const SWP_NOACTIVATE As UInteger = &H10
+    Private Const SWP_NOZORDER As UInteger = 4
+    Private Const SWP_ASYNCWINDOWPOS As UInteger = &H4000
+    Private Const NudgeIntervalMs As Integer = 3000 'least time between two corrections of the same kind
 
     Private Const NonRudeProp As String = "NonRudeHWND"      'read by Explorer
     Private Const OwnMarkProp As String = "TaskbarX.NonRude" 'tells which windows we marked
@@ -228,6 +231,9 @@ Public Class SegmentHelper
     Private Shared fullscreenActive As Boolean
     Private Shared nextSlowTick As DateTime
     Private Shared pausedUntil As DateTime
+    Private Shared behindWindow As IntPtr   'maximized window that keeps the taskbar behind it
+    Private Shared behindCount As Integer
+    Private Shared nextNudge As DateTime
 
     Private Shared edgeFillActive As Boolean
     Private Shared edgeFillTray As IntPtr
@@ -266,6 +272,8 @@ Public Class SegmentHelper
         Dim worker As New Thread(AddressOf Run)
         worker.IsBackground = True
         worker.Start()
+
+        WindowWatcher.Start(AddressOf MarkNewWindow)
     End Sub
 
     'Stops the helper and gives everything back to Explorer
@@ -555,6 +563,16 @@ Public Class SegmentHelper
         EnumWindows(markCallback, IntPtr.Zero)
     End Sub
 
+    'Called while a window is being created or shown, before Explorer has judged it
+    Friend Shared Sub MarkNewWindow(window As IntPtr)
+        If Not markEnabled OrElse stopping Then Exit Sub
+        If GetProp(window, OwnMarkProp) <> IntPtr.Zero OrElse GetProp(window, NonRudeProp) <> IntPtr.Zero Then Exit Sub
+        If IsShellWindow(window) Then Exit Sub
+
+        SetProp(window, NonRudeProp, New IntPtr(1))
+        SetProp(window, OwnMarkProp, New IntPtr(1))
+    End Sub
+
     Private Shared Function MarkWindow(hWnd As IntPtr, lParam As IntPtr) As Boolean
         Dim monitor As IntPtr
 
@@ -594,22 +612,59 @@ Public Class SegmentHelper
         fullscreenActive = isFullscreen
     End Sub
 
-    'Safety net for a maximized window that Explorer still takes for fullscreen, for example one that
-    'was maximized before it could be marked: the taskbar is put back in front of it
+    'Safety net for a window that Explorer still takes for fullscreen although it is not one, for
+    'example one that was shown before it could be marked. The taskbar is put back in front of it.
+    'When Explorer pushes it back again, the window is made to resize for a moment, which is when
+    'Explorer looks at the window again and finds the mark.
     Private Shared Sub KeepTaskbarInFront()
         Dim foreground As IntPtr = GetForegroundWindow()
-        If foreground = IntPtr.Zero OrElse Not IsZoomed(foreground) Then Exit Sub
-
         Dim monitor As IntPtr
-        If IsRealFullscreen(foreground, monitor) Then Exit Sub
+
+        If foreground = IntPtr.Zero OrElse IsRealFullscreen(foreground, monitor) OrElse Not (IsZoomed(foreground) OrElse CoversMonitor(foreground, monitor)) Then
+            behindCount = 0
+            Exit Sub
+        End If
         monitor = MonitorFromWindow(foreground, MONITOR_DEFAULTTONEAREST)
 
+        Dim behind As Boolean = False
         For Each tray In trays.Keys
             If MonitorFromWindow(tray, MONITOR_DEFAULTTONEAREST) = monitor AndAlso Not IsInFront(tray, foreground) Then
                 SetWindowPos(tray, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE Or SWP_NOSIZE Or SWP_NOACTIVATE)
                 Log("safety net: taskbar raised over " & ClassOf(foreground))
+                behind = True
             End If
         Next
+
+        If Not behind Then
+            behindCount = 0
+            Exit Sub
+        End If
+
+        If foreground <> behindWindow Then
+            behindWindow = foreground
+            behindCount = 0
+        End If
+        behindCount += 1
+
+        If behindCount >= 2 AndAlso DateTime.UtcNow >= nextNudge Then
+            behindCount = 0
+            nextNudge = DateTime.UtcNow.AddMilliseconds(NudgeIntervalMs)
+            MarkNewWindow(foreground)
+            MakeExplorerLookAgain(foreground)
+        End If
+    End Sub
+
+    'Shrinks the window by a pixel and restores it, without waiting for the window to answer
+    Private Shared Sub MakeExplorerLookAgain(window As IntPtr)
+        Dim rect As RECT
+        If Not GetWindowRect(window, rect) Then Exit Sub
+
+        Dim width As Integer = rect.Right - rect.Left
+        Dim height As Integer = rect.Bottom - rect.Top
+        Dim flags As UInteger = SWP_NOZORDER Or SWP_NOACTIVATE Or SWP_ASYNCWINDOWPOS
+        SetWindowPos(window, IntPtr.Zero, rect.Left, rect.Top, width, height - 1, flags)
+        SetWindowPos(window, IntPtr.Zero, rect.Left, rect.Top, width, height, flags)
+        Log("window resized once so that Explorer looks at it again: " & ClassOf(window))
     End Sub
 
     Private Shared Sub RaiseTaskbars()
@@ -627,6 +682,11 @@ Public Class SegmentHelper
         If (style And WS_CAPTION) = WS_CAPTION OrElse (style And WS_THICKFRAME) <> 0 Then Return False
         If IsShellWindow(window) Then Return False
 
+        Return CoversMonitor(window, monitor)
+    End Function
+
+    'True when the window covers the whole monitor it is on
+    Private Shared Function CoversMonitor(window As IntPtr, ByRef monitor As IntPtr) As Boolean
         Dim rect As RECT
         Dim info As New MONITORINFO
         monitor = MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST)
@@ -721,7 +781,7 @@ Public Class SegmentHelper
         End If
     End Sub
 
-    Private Shared Sub Log(text As String)
+    Friend Shared Sub Log(text As String)
         If logLines >= MaxLogLines Then Exit Sub
 
         Try

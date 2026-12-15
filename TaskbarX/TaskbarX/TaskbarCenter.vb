@@ -423,6 +423,9 @@ Public Class TaskbarCenter
 
                     'Go through each taskbar and result in a unique string containing the current state
 
+                    'A change of the search box (hidden, icon, box) has to rebuild the segments
+                    results = results & TaskbarControls.Signature()
+
                     Dim i As Integer = 0
 
                     For Each TaskList In TaskObjects
@@ -886,7 +889,11 @@ Public Class TaskbarCenter
                             New SegmentShape(TrayNotifyPos.left, 0, TrayNotifyPos.left + TrayNotifyPos.width + 1, TrayNotifyPos.top + TrayNotifyPos.height, Settings.TaskbarRounding)
                         }
                         If TrayWndClassName.ToString = "Shell_TrayWnd" Then
-                            Segments.Add(New SegmentShape(startseg.Left, 0, startseg.Right + 1, startseg.Bottom + 1, Settings.TaskbarRounding))
+                            'The search box or button, Cortana and Task View belong to the Start segment
+                            Dim StartLeft As Integer = startseg.Left
+                            Dim StartRight As Integer = startseg.Right + 1
+                            TaskbarControls.ExtendStartRange(CType(TrayWndHandle, IntPtr), TrayNotifyPos.left, StartLeft, StartRight)
+                            Segments.Add(New SegmentShape(StartLeft, 0, StartRight, startseg.Bottom + 1, Settings.TaskbarRounding))
                         End If
 
                         Dim PaddedSegments As SegmentShape() = SegmentGeometry.Pad(Segments, TrayWndPos.width)
