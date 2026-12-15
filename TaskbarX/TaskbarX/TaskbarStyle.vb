@@ -154,6 +154,12 @@ Public Class TaskbarStyle
         Loop
     End Sub
 
+    Private Const BlindSetMs As Integer = 250
+
+    <DllImport("user32.dll")>
+    Private Shared Function GetWindowCompositionAttribute(ByVal hwnd As IntPtr, ByRef data As Win32.WindowCompositionAttributeData) As Integer
+    End Function
+
     'Set when the blur has to be made again, for example because the windows behind the taskbar changed
     Public Shared RefreshRequested As Boolean
 
@@ -244,8 +250,22 @@ Public Class TaskbarStyle
 
             Next
 
+            'Windows can give the taskbar a look of its own again at any time (Start menu, a window that
+            'is maximized, a change of the theme). So the style that the taskbar really has is read, and
+            'set again at once when it is not the one that was chosen. That is quick, and it also says
+            'in the log when it happens. A blind set, in case reading does not work, follows once in a while.
+            Dim readPtr = Marshal.AllocHGlobal(accentStructSize)
+            Dim readData = data
+            readData.Data = readPtr
+            Dim canRead As Boolean = True
+            Dim nextBlindSet As DateTime = DateTime.MinValue
+            Dim nextLog As DateTime = DateTime.MinValue
+            Dim overridden As Integer = 0
+            Dim readFailures As Integer = 0
+
             Do
                 Try
+                    Dim force As Boolean = False
 
                     'Setting the same style again changes nothing for Windows, so the blur keeps showing what
                     'was behind the taskbar before. A change of one step of the opacity (it flips between two
@@ -254,11 +274,41 @@ Public Class TaskbarStyle
                         RefreshRequested = False
                         accent.GradientColor = accent.GradientColor Xor &H1000000
                         Marshal.StructureToPtr(accent, accentPtr, False)
+                        force = True
                     End If
 
+                    Dim blind As Boolean = DateTime.UtcNow >= nextBlindSet
+                    If blind Then nextBlindSet = DateTime.UtcNow.AddMilliseconds(BlindSetMs)
+
                     For Each tray As IntPtr In trays
-                        Win32.SetWindowCompositionAttribute(tray, data)
+                        Dim mismatch As Boolean = False
+                        If canRead Then
+                            Try
+                                Marshal.StructureToPtr(New Win32.AccentPolicy(), readPtr, False)
+                                If GetWindowCompositionAttribute(tray, readData) = 0 Then
+                                    readFailures += 1
+                                    If readFailures > 50 Then canRead = False 'does not work here, so set every time like before
+                                Else
+                                    readFailures = 0
+                                    Dim current = CType(Marshal.PtrToStructure(readPtr, GetType(Win32.AccentPolicy)), Win32.AccentPolicy)
+                                    mismatch = current.AccentState <> accent.AccentState OrElse current.AccentFlags <> accent.AccentFlags OrElse
+                                               ((current.GradientColor Xor accent.GradientColor) And &HFEFFFFFF) <> 0
+                                End If
+                            Catch ex As EntryPointNotFoundException
+                                canRead = False
+                            End Try
+                        End If
+
+                        If mismatch Then overridden += 1
+                        If mismatch OrElse force OrElse blind OrElse Not canRead Then Win32.SetWindowCompositionAttribute(tray, data)
                     Next
+
+                    If overridden > 0 AndAlso DateTime.UtcNow >= nextLog Then
+                        nextLog = DateTime.UtcNow.AddSeconds(2)
+                        SegmentHelper.Log("taskbar style was changed by Windows, set again (" & overridden & " times)")
+                        overridden = 0
+                    End If
+
                     System.Threading.Thread.Sleep(10)
                 Catch
                 End Try
