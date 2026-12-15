@@ -48,6 +48,7 @@ Public Class SegmentHelper
     Private Const WS_EX_TOOLWINDOW As Integer = &H80
     Private Const DWMWA_CLOAKED As Integer = 14
     Private Const BlurRefreshMs As Integer = 1000    'least time between two refreshes of the blur
+    Private Const BlurSettleMs As Integer = 300      'time for a window to finish moving before the blur is made
     Private Const PeekPauseMs As Integer = 3000      'quiet time around the "show desktop" button
     Private Const WS_CAPTION As Integer = &HC00000
     Private Const WS_THICKFRAME As Integer = &H40000
@@ -112,6 +113,10 @@ Public Class SegmentHelper
 
     <DllImport("user32.dll")>
     Private Shared Function IsWindow(hWnd As IntPtr) As Boolean
+    End Function
+
+    <DllImport("user32.dll")>
+    Private Shared Function WindowFromPoint(point As POINT) As IntPtr
     End Function
 
     <DllImport("user32.dll")>
@@ -249,7 +254,8 @@ Public Class SegmentHelper
     Private Shared behindCount As Integer
     Private Shared nextNudge As DateTime
     Private Shared peekPausedUntil As DateTime
-    Private Shared blurPending As Boolean
+    Private Shared blurDueAt As DateTime
+    Private Shared lastEdgeText As String
     Private Shared nextBlurRefresh As DateTime
 
     Private Shared edgeFillActive As Boolean
@@ -790,26 +796,49 @@ Public Class SegmentHelper
         End If
 
         If paused Then peekPausedUntil = DateTime.UtcNow.AddMilliseconds(PeekPauseMs)
+        LogRightEdge()
+    End Sub
+
+    'For diagnosis: which window is under the mouse when it is at the right edge of the screen, in
+    'the rows of the taskbar. Written to the log when it changes.
+    Private Shared Sub LogRightEdge()
+        Dim cursor As POINT
+        If Not GetCursorPos(cursor) Then Exit Sub
+
+        For Each tray In trays.Keys
+            Dim window As RECT, info As MONITORINFO, monitor As IntPtr
+            If TryGetBottomTaskbar(tray, window, info, monitor) AndAlso cursor.X >= window.Right - 8 AndAlso cursor.X < window.Right AndAlso
+               cursor.Y >= window.Top AndAlso cursor.Y < window.Bottom Then
+                Dim under As IntPtr = WindowFromPoint(cursor)
+                Dim rect As RECT
+                GetWindowRect(under, rect)
+                Dim text As String = "mouse at the right edge is over " & ClassOf(under) & " " & rect.Left & ".." & rect.Right & " x " & rect.Top & ".." & rect.Bottom
+                If text <> lastEdgeText Then
+                    lastEdgeText = text
+                    Log("mouse " & cursor.X & "," & cursor.Y & ": " & text)
+                End If
+                Exit For
+            End If
+        Next
     End Sub
 
     'The blur of the taskbar is made of what is behind it. Windows only makes it again when the style
-    'changes, so TaskbarStyle is asked to do that when the windows behind the taskbar changed: a
-    'window comes, goes, gets the focus, is minimized or moved, or the title of the window in front
-    'changes (a tab of a browser). Not more often than once a second, because every change of the
-    'style makes Windows blur again.
+    'changes, so TaskbarStyle is asked to do that when the windows behind the taskbar changed (see
+    'WindowWatcher). It waits for the window to settle, and happens once for a whole series of
+    'events, and not more often than once a second, because every change of the style makes
+    'Windows blur again.
     Friend Shared Sub OnWindowChanged(window As IntPtr)
         If Settings.TaskbarStyle <> 2 AndAlso Settings.TaskbarStyle <> 3 Then Exit Sub
-
-        blurPending = True
+        If blurDueAt = DateTime.MinValue Then blurDueAt = DateTime.UtcNow.AddMilliseconds(BlurSettleMs)
     End Sub
 
     Private Shared Sub RefreshBlur()
-        If Not blurPending Then Exit Sub
+        If blurDueAt = DateTime.MinValue Then Exit Sub
 
         Dim now As DateTime = DateTime.UtcNow
-        If now < nextBlurRefresh Then Exit Sub
+        If now < blurDueAt OrElse now < nextBlurRefresh Then Exit Sub
 
-        blurPending = False
+        blurDueAt = DateTime.MinValue
         nextBlurRefresh = now.AddMilliseconds(BlurRefreshMs)
         TaskbarStyle.RefreshRequested = True
         Log("blur refreshed")
