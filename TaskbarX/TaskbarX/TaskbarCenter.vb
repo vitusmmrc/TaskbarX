@@ -899,12 +899,20 @@ Public Class TaskbarCenter
 
                         'The peek button ("show desktop") keeps its whole area, also where the corners of the
                         'segment would cut it off, so that hovering and clicking it works like it always did
+                        'The size of the window itself is used, it is what the region is measured against
+                        Dim TrayRect As New Win32.RECT
+                        Win32.GetWindowRect(CType(TrayWndHandle, IntPtr), TrayRect)
+                        Dim WindowWidth As Integer = TrayRect.Right - TrayRect.Left
+                        Dim WindowHeight As Integer = TrayRect.Bottom - TrayRect.Top
+
                         Dim PeekLeft As Integer, PeekRight As Integer
                         If TaskbarControls.TryGetPeekRange(CType(TrayWndHandle, IntPtr), PeekLeft, PeekRight) Then
-                            Segments.Add(New SegmentShape(PeekLeft, 0, PeekRight, TrayWndPos.height, 0, False))
+                            'A few pixels between the button and the edge of the screen would not react to the mouse
+                            If WindowWidth - PeekRight <= 8 Then PeekRight = WindowWidth
+                            Segments.Add(New SegmentShape(PeekLeft, 0, PeekRight, WindowHeight, 0, False))
                         End If
 
-                        Dim PaddedSegments As SegmentShape() = SegmentGeometry.Pad(Segments, TrayWndPos.width, TrayWndPos.height)
+                        Dim PaddedSegments As SegmentShape() = SegmentGeometry.Pad(Segments, WindowWidth, WindowHeight)
                         Dim Totalreg As IntPtr = SegmentGeometry.CreateRegion(PaddedSegments)
 
                         SegmentHelper.ApplySegments(TrayWndHandle, Totalreg, PaddedSegments)

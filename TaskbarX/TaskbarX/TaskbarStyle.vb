@@ -154,6 +154,9 @@ Public Class TaskbarStyle
         Loop
     End Sub
 
+    'Set when the blur has to be made again, for example because the windows behind the taskbar changed
+    Public Shared RefreshRequested As Boolean
+
     Public Shared Sub TaskbarStyler()
         Try
 
@@ -243,6 +246,21 @@ Public Class TaskbarStyle
 
             Do
                 Try
+
+                    'Setting the same style again changes nothing for Windows, so the blur keeps showing what
+                    'was behind the taskbar before. A change of one step of the opacity makes it blur again.
+                    If RefreshRequested Then
+                        RefreshRequested = False
+                        Dim original As Integer = accent.GradientColor
+                        accent.GradientColor = original Xor &H1000000
+                        Marshal.StructureToPtr(accent, accentPtr, False)
+                        For Each tray As IntPtr In trays
+                            Win32.SetWindowCompositionAttribute(tray, data)
+                        Next
+                        System.Threading.Thread.Sleep(20)
+                        accent.GradientColor = original
+                        Marshal.StructureToPtr(accent, accentPtr, False)
+                    End If
 
                     For Each tray As IntPtr In trays
                         Win32.SetWindowCompositionAttribute(tray, data)

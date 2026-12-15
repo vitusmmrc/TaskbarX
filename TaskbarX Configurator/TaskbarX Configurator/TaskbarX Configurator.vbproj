@@ -200,6 +200,7 @@
       <SubType>Code</SubType>
     </Compile>
     <Compile Include="Easings.vb" />
+    <Compile Include="Localizer.vb" />
     <Compile Include="MainWindow.xaml.vb">
       <DependentUpon>MainWindow.xaml</DependentUpon>
       <SubType>Code</SubType>

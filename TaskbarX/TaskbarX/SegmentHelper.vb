@@ -50,6 +50,7 @@ Public Class SegmentHelper
     Private Const RDW_REDRAW As UInteger = &H81      'invalidate, all children
     Private Const BlurRefreshMs As Integer = 250     'least time between two refreshes of the blur
     Private Const BlurBeatMs As Integer = 1000       'refresh even when no event came
+    Private Const BlurFollowUpMs As Integer = 400    'second refresh after an event, when the windows have settled
     Private Const PeekPauseMs As Integer = 3000      'quiet time around the "show desktop" button
     Private Const WS_CAPTION As Integer = &HC00000
     Private Const WS_THICKFRAME As Integer = &H40000
@@ -254,6 +255,7 @@ Public Class SegmentHelper
     Private Shared blurPending As Boolean
     Private Shared nextBlurRefresh As DateTime
     Private Shared nextBlurBeat As DateTime
+    Private Shared blurFollowUp As DateTime
 
     Private Shared edgeFillActive As Boolean
     Private Shared edgeFillTray As IntPtr
@@ -806,11 +808,17 @@ Public Class SegmentHelper
         If Settings.TaskbarStyle <> 2 AndAlso Settings.TaskbarStyle <> 3 Then Exit Sub
 
         Dim now As DateTime = DateTime.UtcNow
-        If now < nextBlurRefresh OrElse Not (blurPending OrElse now >= nextBlurBeat) Then Exit Sub
+        Dim followUp As Boolean = blurFollowUp <> DateTime.MinValue AndAlso now >= blurFollowUp
+        If Not (blurPending OrElse followUp OrElse now >= nextBlurBeat) Then Exit Sub
+        If now < nextBlurRefresh AndAlso Not followUp Then Exit Sub
 
+        'A window that is maximized or switched to is still moving for a moment, so the blur is made
+        'a second time when it has settled
+        blurFollowUp = If(blurPending, now.AddMilliseconds(BlurFollowUpMs), DateTime.MinValue)
         blurPending = False
         nextBlurRefresh = now.AddMilliseconds(BlurRefreshMs)
         nextBlurBeat = now.AddMilliseconds(BlurBeatMs)
+        TaskbarStyle.RefreshRequested = True
         For Each tray In trays.Keys
             RedrawWindow(tray, IntPtr.Zero, IntPtr.Zero, RDW_REDRAW)
         Next
